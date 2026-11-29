@@ -1,5 +1,7 @@
 """
-The inference pipeline
+The ONNX inference pipeline. Turns an image into the probability that it's AI-generated.
+Preprocessing in this module must match the validation transform used in training (scripts/training/data.py) or the model sees
+different inputs than it learned from
 """
 
 import concurrent.futures
@@ -16,7 +18,8 @@ from src.core.enums import InferenceStatus
 from src.logger import logger
 from src.ml.base import BaseMLEngine
 
-# Global mean and standart deviation values for further calculations
+# ImageNet mean and standard deviation values. The backbone was pretrained with these and
+# training normalizes the images with them.
 _MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 _STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
@@ -27,12 +30,13 @@ class InferenceResult:
     Data class representing the result of an image inference operation
 
     Attributes:
-        - image (str): The absolute or relative path to the processed image
-        - confidence (float): The model's confidence score, ranging from 0.0 to 1.0
-        - detected (bool): True if the confidence score meets or exceeds the threshold
-        - status (InferenceStatus): Inference status 'SUCCESS' or 'FAIL'
-        - error (str | None): Exception message if an error occurred, otherwise None
-        - features (np.ndarray | None): The model's 576 internal numbers
+        image (str): The filename label
+        confidence (float): Probability that the image is AI-generated, ranging from 0.0 to 1.0
+        detected (bool): True if the confidence score meets or exceeds the threshold
+        status (InferenceStatus): Inference status 'SUCCESS' or 'FAILED'
+        error (str | None): Exception message if an error occurred, otherwise None
+        features (np.ndarray | None): The 576 pooled features before the classifier, used for
+        familiarity checks. None if the model doesn't provide features.
     """
 
     image: str
@@ -45,15 +49,19 @@ class InferenceResult:
 
 def _preprocess(image_source):
     """
-    Preprocess the images for healthier inference
-    """
+    Resizes to 224×224, scales to 0–1, normalizes with ImageNet stats, reorders to (1, 3, 224, 224).
 
+    Returns (name, tensor, None) on success, or (name, None, error) on failure.
+    Never raises: predict() turns the error into a FAILED result instead.
+    """
     try:
         with Image.open(image_source) as img:
             img = img.convert("RGB").resize((224, 224))
-
+            # convert to numpy, scaled to 0-1
             img_data = np.array(img, dtype=np.float32) / 255.0
+            # normalize using the global mean and std values
             img_data = (img_data - _MEAN) / _STD
+            # convert to CHW format (channel, height, width) for ONNX
             img_data = np.transpose(img_data, (2, 0, 1))
 
             return str(image_source), np.expand_dims(img_data, axis=0), None
@@ -75,10 +83,10 @@ class ONNXPredictor(BaseMLEngine):
         Initializes the ONNX inference session and loads model configuration
 
         Args:
-            - model (str | Path): The path to the serialized ONNX model file
+            model_path (str | Path): The path to the serialized ONNX model file
 
         Raises:
-            - FileNotFoundError: If the specified ONNX model file does not exist
+            FileNotFoundError: If the specified ONNX model file does not exist
 
         """
         self.threshold = settings.MODEL_THRESHOLD
@@ -124,10 +132,7 @@ class ONNXPredictor(BaseMLEngine):
         # prediction matrix
         preds = np.asarray(output[0])
 
-        # sanity check
-        # shape control since we have only 2 outputs
-        # because of that predictions shape[1] should be 2
-        # if no raise a ValueError
+        # a model with any other number of outputs would silently give wrong verdicts: stop at startup instead
         if preds.shape[1] != 2:
             raise ValueError(
                 f"Unexpected model output: {preds.shape}. "
@@ -142,11 +147,11 @@ class ONNXPredictor(BaseMLEngine):
         Executes the full inference pipeline on a given image
 
         Args:
-        - image_source (str | Path | io.BytesIO): Image as a file path or byte stream
-        - filename (str): Label for this image in the result
+            image_source (str | Path | io.BytesIO): Image as a file path or byte stream
+            filename (str): Label for this image in the result
 
         Returns:
-            - InferenceResult: A structured data containing prediction outcomes, confidence scores and status flags
+            InferenceResult: A structured data containing prediction outcomes, confidence scores and status flags
 
         """
         # first, check the session
@@ -169,16 +174,20 @@ class ONNXPredictor(BaseMLEngine):
             # taking the raw scores
             logits = preds[0]
 
-            # applying softmax to bring the scores in the range between 0 to 1
+            # softmax turns the two raw scores into probabilities that add up to 1
+            # substracting the max first avoids overflow
             exp = np.exp(logits - logits.max())
             probs = exp / exp.sum()
-            confidence_score = float(probs[0])
+            confidence_score = float(
+                probs[0]
+            )  # class 0 is AI_GENERATED, class 1 is REAL
 
             features = np.asarray(outputs[1])[0] if self._has_features else None
             return InferenceResult(
                 image=filename,
                 confidence=round(confidence_score, 4),
                 detected=confidence_score >= self.threshold,
+                # only models exported with the familiarity output (v2.1+) have a second output
                 features=features,
             )
 
@@ -195,11 +204,11 @@ class ONNXPredictor(BaseMLEngine):
         for higher throughput
 
         Args:
-            - image_path list(str | Path): list of paths to the image files to be analyzed
-            - max_workers (int): Maximum concurrent threads for parallel image preprocessing
-            - max_batch (int): Maximum allowable images per batch to prevent OOM.
+            image_paths (list[str | Path]): list of paths to the image files to be analyzed
+            max_workers (int): Maximum concurrent threads for parallel image preprocessing
+            max_batch (int): Maximum allowable images per batch to prevent OOM.
         Returns:
-            - list[InferenceResult]: A list containing the prediction outcomes, confidence scores and status flags
+            list[InferenceResult]: A list containing the prediction outcomes, confidence scores and status flags
         """
         if self._session is None or self._input_name is None:
             raise RuntimeError(

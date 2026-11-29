@@ -287,3 +287,7 @@ Nearest neighbours (distance to the closest training images)	Often works well, b
 Training a separate "unfamiliar detector"	Needs examples of "unfamiliar" to learn from, which would mean using the held-out sets, and then we couldn't test on them honestly.
 
 Mahalanobis needs no retraining, fits in one small file (the class centres plus one 576×576 matrix, about 1.3 MB), costs one matrix multiplication per upload, and is a well-known method for exactly this job: catching inputs unlike the training data.
+
+
+
+ It needs a forward and backward pass through the model, about 300-500 ms of CPU work
