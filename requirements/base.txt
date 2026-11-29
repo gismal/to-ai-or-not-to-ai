@@ -29,7 +29,7 @@ arq==0.28.0
 hiredis==3.5.0
 
 # ── ONNX Inference ────────────────────────────────────────────────────────────
-onnxruntime==1.29.0
+onnxruntime==1.32.0
 numpy==1.26.4
 flatbuffers==25.12.19
 
