@@ -9,6 +9,9 @@ updates:
     open-pull-requests-limit: 5
 
   - package-ecosystem: "github-actions"
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
     directory: "/"
     target-branch: "dev"
     schedule:
