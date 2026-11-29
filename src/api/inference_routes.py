@@ -1,10 +1,11 @@
 """
 src/api/inference_routes.py
-Inference domain: predict, predict-batch, explain, health.
+Inference domain: predict, predict-batch, explain
 """
 
 import asyncio
 import io
+import time
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -20,12 +21,8 @@ from fastapi import (
     status,
 )
 from PIL import Image as PILImage
-from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.deps import (
-    get_db_session,
     get_explainability_service,
     get_inference_service,
     verify_public_key,
@@ -37,11 +34,11 @@ from src.infra.database import AsyncSessionLocal
 from src.infra.limiter import limiter
 from src.infra.model_info import current_model_info
 from src.logger import logger
-from src.repositories.prediction_log_repository import PredictionLogRepository
+from src.ml.explainer import ExplainabilityService
+from src.repositories.prediction_log_repo import PredictionLogRepository
 from src.schemas.batch import BatchPredictionResponse
 from src.schemas.explain import ExplainResponse
 from src.schemas.predict import PredictionResponse
-from src.services.explainability_service import ExplainabilityService
 from src.services.inference_service import InferenceService
 
 router = APIRouter(
@@ -50,8 +47,6 @@ router = APIRouter(
     dependencies=[Depends(verify_public_key), Depends(demo_limit("inference"))],
 )
 
-health_router = APIRouter(tags=["System"])
-
 
 def _with_model_version(result: Any, request: Request) -> Any:
     """Adds the serving model's version to a prediction (a dict or a response model)."""
@@ -59,51 +54,6 @@ def _with_model_version(result: Any, request: Request) -> Any:
     if isinstance(result, dict):
         return {**result, "model_version": version}
     return result.model_copy(update={"model_version": version})
-
-
-# ── Health ────────────────────────────────────────────────────────────────────
-@health_router.get(
-    "/health",
-    dependencies=[],
-    status_code=status.HTTP_200_OK,
-    summary="System Health Check",
-)
-async def health_check(
-    request: Request,
-    session: AsyncSession = Depends(get_db_session),
-):
-    inference_service = request.app.state.inference_service
-    is_model_loaded = (
-        inference_service is not None and inference_service.predictor is not None
-    )
-
-    db_ok = False
-    try:
-        await session.execute(text("SELECT 1"))
-        db_ok = True
-    except SQLAlchemyError as db_exc:
-        logger.error(f"Database health check failed: {db_exc}", exc_info=True)
-    except Exception as e:
-        logger.error(f"Database failed: {e}", exc_info=True)
-
-    redis_ok = (
-        hasattr(request.app.state, "arq_pool")
-        and request.app.state.arq_pool is not None
-    )
-
-    checks = {"model": is_model_loaded, "database": db_ok, "redis": redis_ok}
-
-    if not all(checks.values()):
-        raise HTTPException(
-            status_code=503,
-            detail={"status": "degraded", "checks": checks},
-        )
-
-    return {
-        "status": "healthy",
-        "checks": checks,
-        "model": current_model_info(request).as_dict(),
-    }
 
 
 # ── Predict ───────────────────────────────────────────────────────────────────
@@ -159,25 +109,12 @@ async def predict_image(
     content_bytes, safe_filename = await _read_and_validate(request, file)
     result = await service.predict(content_bytes, safe_filename)
 
-    res_obj: Any = result
-    confidence = (
-        res_obj["confidence"] if isinstance(result, dict) else res_obj.confidence
-    )
-    prediction = (
-        res_obj["prediction"] if isinstance(result, dict) else res_obj.prediction
-    )
-    processing_time = (
-        res_obj["processing_time_ms"]
-        if isinstance(result, dict)
-        else res_obj.processing_time_ms
-    )
-
     background_tasks.add_task(
         _log_prediction,
         filename=safe_filename,
-        confidence=confidence,
-        predicted_label=prediction,
-        processing_time_ms=processing_time,
+        confidence=result.confidence,
+        predicted_label=result.prediction,
+        processing_time_ms=result.processing_time_ms,
     )
     return _with_model_version(result, request)
 
@@ -204,7 +141,7 @@ async def predict_batch(
         try:
             content_bytes, safe_name = await _read_and_validate(request, f)
             result = await service.predict(content_bytes, safe_name)
-            data: dict = result if isinstance(result, dict) else result.model_dump()
+            data: dict = result.model_dump()
             background_tasks.add_task(
                 _log_prediction,
                 filename=safe_name,
@@ -264,22 +201,32 @@ async def predict_batch(
 )
 async def explain_image(
     request: Request,
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     service: InferenceService = Depends(get_inference_service),
     explainer: ExplainabilityService = Depends(get_explainability_service),
 ):
+    start = time.perf_counter()
     content_bytes, safe_filename = await _read_and_validate(request, file)
     verdict = await service.predict(content_bytes, safe_filename)
-    result = await explainer.explain(
-        image_bytes=content_bytes,
-        filename=safe_filename,
-        decide_class_fn=service._decide_class,
-    )
+    heatmap = await explainer.explain(content_bytes, safe_filename)
+
     result = {
-        **result,
-        "prediction": verdict.prediction,
-        "confidence": verdict.confidence,
+        **verdict.model_dump(),
+        "heatmap_base64": heatmap,
+        # the whole request, verdict and heatmap together
+        "processing_time_ms": round((time.perf_counter() - start) * 1000, 2),
+        # the heatmap is always drawn fresh, even if the verdict came from the cache
+        "cached": False,
     }
+
+    background_tasks.add_task(
+        _log_prediction,
+        filename=safe_filename,
+        confidence=verdict.confidence,
+        predicted_label=verdict.prediction,
+        processing_time_ms=result["processing_time_ms"],
+    )
     return _with_model_version(result, request)
 
 
