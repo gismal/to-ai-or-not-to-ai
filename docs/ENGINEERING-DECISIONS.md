@@ -14,9 +14,31 @@ The first half is the decisions: what I chose, why, and what I gave up for it. E
 
 Most detectors answer "AI" or "not AI" for every image, even when they're guessing. This one has an honest middle: besides **Human made** and **AI generated**, it can say **Uncertain**, leaning one way, leaning the other, or genuinely torn.
 
-The thresholds aren't picked by feel. They're chosen on the validation set so that when the model *does* commit to an answer, it's right at least 95% of the time. Alongside accuracy, I report how often the model decides at all. "95% accurate on the 70% of images it's willing to judge" is a less impressive sentence than "92% accurate", but it's the true one, and it's what a user actually experiences.
+Alongside accuracy, I report how often the model decides at all. For the current model: it gives a definite answer on 96% of test images, and is right 96.1% of the time when it does. That's a less catchy sentence than a single accuracy figure, but it's the true one, and it's what a user actually experiences.
 
 **What I gave up:** a simpler headline number, and some answers. A model that sometimes says "I don't know" looks weaker on a leaderboard, even when it's more useful in real life.
+
+#### Keeping the uncertain zone even when the numbers said to drop it
+
+The training notebook suggests thresholds automatically: the lowest ones that keep each verdict 95% precise on the validation set. For the current model it suggested 0.41 and 0.39, which leaves almost no uncertain zone. On the test set the model would then decide 99.7% of the time, and its accuracy when deciding would actually *fall*, from 96.1% to 94.9%.
+
+The deeper problem is that the validation set only contains familiar kinds of images. On the held-out sets (manipulation types the model never trained on), it's right only half the time, yet it still gives a definite answer 88% of the time. A threshold tuned only on familiar data can't see that. So I kept the wider zone: AI at 0.75 and above, human at 0.40 and below, everything else honestly uncertain.
+
+**What I gave up:** about 4% of definite answers on familiar images, in exchange for a safety margin exactly where the model is weakest.
+
+#### A familiarity check that ships switched off
+
+The held-out result left an obvious question: if the model is overconfident on images it doesn't know, can it at least tell that it doesn't know them? I tried the standard approach, which needed no retraining. Take the 576 features the model computes just before deciding, fit a centre for each class on training images, and measure how far a new image is from the nearest one (Mahalanobis distance, with a Ledoit-Wolf covariance so 576 dimensions don't blow up). If it's further than 95% of validation images, it's unfamiliar and loses its definite verdict. I fixed that cut-off before looking at the held-out sets, so I couldn't tune it to make them look good.
+
+Then I measured it. It flagged 5.4% of normal test images and 1.1% of the held-out ones, the opposite of what I wanted. Edited and face-swapped photos are real photos with a small part changed, so to the model they look completely normal. Then I sent 21 of my own screenshots (apps, code, dashboards, games) straight to the local API. The check flagged 3 of them. The model called 18 of 20 "AI generated", most at 96–100%, and not a single one real.
+
+(Getting that number took a detour. My first tries went through the website, and the counters didn't move. It turned out the heatmap route skips the service where the counters live, so I measured with curl instead. The heatmap route now gets its verdict from the service too; see "The heatmap mode that nobody was counting" below.)
+
+That second test taught me more than the first: to this model, "real" means "came out of a camera". It has never seen a real drawing or a real screenshot, so anything digital lands on the AI side, and a distance in that same feature space can't tell "off-topic" from "AI".
+
+So the check runs in **shadow mode**. It's computed and counted on every new image (`ai_detector_familiarity_total`), but no verdict changes, and `familiar` stays `null` in the API. `FAMILIARITY_ENFORCE=true` turns it on if real traffic ever makes the case.
+
+**What I gave up:** nothing for users. The work is a feature that doesn't do anything yet, and I'm fine with that: it gave me a measured negative result, a clearer scope for the whole project ("photographs only"), and the plumbing (a second ONNX output, the features in the API) that a better check in v3 can reuse.
 
 #### A small model: MobileNetV3-Small
 
@@ -36,11 +58,13 @@ The face data had a trap: 98% of the AI images were PNG, while 71% of the real p
 
 I deliberately skipped blur and rotation. Blur smooths away the fine pixel-level traces that generators leave, which are exactly the signal I want the model to find. Rotation doesn't match how people share images.
 
-**What I gave up:** some robustness to blurry or rotated uploads, in exchange for keeping the fingerprints the detection depends on.
+It worked: re-saving test images as JPEG quality 75 costs the model only half a point of accuracy.
+
+**What I gave up:** some robustness to blurry or rotated uploads (a slight blur costs about 2 points), in exchange for keeping the fingerprints the detection depends on.
 
 #### ONNX for serving, PyTorch for explaining
 
-The API runs the model through ONNX Runtime: no PyTorch in the request path, a smaller image, faster startup. The PyTorch weights are kept only for GradCAM, the heatmap that shows where the model looked.
+The API runs the model through ONNX Runtime: no PyTorch in the request path, a smaller image, faster startup. The PyTorch weights are kept only for GradCAM, the heatmap that shows where the model looked. The verdict always comes from ONNX, even in heatmap mode, so both modes give the same answer for the same image.
 
 **What I gave up:** having one artifact. There are two model files that must always come from the same training run, so the export step checks that the ONNX output matches PyTorch before anything ships.
 
@@ -55,6 +79,8 @@ The training data comes from about a dozen public datasets of very different siz
 #### Some fakes the model never sees in training
 
 Two datasets are held out completely: Photoshop-edited faces (RealFakeFace) and deepfake video frames (FaceForensics). They appear only in testing, as a check on how the model handles kinds of manipulation it was never shown. That number is reported separately from the main score.
+
+It turned out to be the most useful number in the project. On images like the training data, the model is right about 95% of the time. On the held-out sets it's at 49.8%, a coin flip: it catches 0.8% of the Photoshop edits and about half of the face swaps. The honest conclusion is that it detects *fully generated* images, not edits or swapped faces. Without the held-out test, the README would be claiming something the model can't do.
 
 **What I gave up:** training data, and a flattering single score.
 
@@ -247,9 +273,44 @@ Training runs on Kaggle's free GPUs, and this is where I lost the most hours.
 
 **The truncated image.** After two hours of preparing data, training crashed two minutes in, on one corrupted file. It had passed the size check because that only reads the file's header. The hashing step *had* failed on it, but rows without a hash were kept anyway. Now anything that can't be fully decoded is dropped before training.
 
+**Training that would never finish.** Once training started, each epoch took 36 minutes, because the CPUs were decoding full-size photos and JPEG-compressing them for every image, every epoch, while the GPU sat mostly idle. Up to 30 epochs meant the run would hit Kaggle's 12-hour limit and lose everything. The fix was to write a 512-pixel copy of each image once, during preparation. Epochs dropped to about 4 minutes, and the whole run fit in under 3 hours.
+
+**One missing line, three hours in.** While swapping in that fix, the line that defines the manifest got deleted along with the old code. Nothing complained until the first cell *after* training, almost three hours later. Since then, every notebook change gets a tiny test run first (a few hundred images, about 7 minutes end to end) before the real one. The test run caught the next mistake in 6 minutes instead of 3 hours.
+
 **The sleeping laptop.** Interactive Kaggle sessions need your browser connected, so closing the laptop ended the run. Committed runs ("Save & Run All") run on Kaggle's servers and don't care what my laptop is doing.
 
-**Lesson:** any long loop needs visible progress, because slow and stuck look identical from the outside. And validate data the same way it'll be used: a header check isn't a decode.
+**Lesson:** any long loop needs visible progress, because slow and stuck look identical from the outside. Validate data the same way it'll be used: a header check isn't a decode. And before a three-hour run, do a seven-minute one.
+
+---
+
+### The model wore different glasses in production
+
+Found while writing docstrings, of all things. I was commenting `_preprocess` with "must match training exactly", and I wanted to check that it actually did. It didn't.
+
+Training shrinks every image to 224×224 with torchvision's `Resize`, which uses **bilinear** interpolation. The API shrank images with PIL's `resize()`, which defaults to **bicubic**. Both are correct ways to resize, but bicubic sharpens a little, and this model decides mostly from tiny details: the faint traces image generators leave behind. So the API was showing the model slightly different pixels than the ones it learned from.
+
+How much did it matter? I ran 23 images through both:
+- on average the AI probability moved by **0.02**, so most answers barely changed;
+- but my own demo image moved by **0.17** (0.977 → 0.810);
+- and **2 of the 23 verdicts changed**: one went from "AI generated" to "uncertain", one from "uncertain" to "human made".
+
+It also meant the numbers in the model card, which come from training's evaluation, described a slightly different system from the one people were using.
+
+**Fix:** I wrote the test first, and it failed: a random-noise image went through the API's preprocessing and through training's validation transform, and **95.4% of the 150,528 numbers the model reads came out different** (up to 0.6 apart, on a scale that runs from about −2 to 2). Then one argument, `Image.Resampling.BILINEAR`, made it pass. The predictor and the heatmap code now share a single resize function, so they can't drift apart either. The model weights didn't change; only the familiarity check was refitted, because its statistics were measured through the old preprocessing. That's model **v2.1.1**.
+
+<!-- TODO after Kaggle: add the v2.1.1 test/held-out numbers measured through the serving code, e.g.
+"Measured again through the API's own code, the test set now gives X% definite answers, right Y% of the time,
+matching training's evaluation (95.9% / 96.1%)." -->
+
+The lesson: "must match training" is a promise, and a comment can't keep it. A test can.
+
+### The heatmap mode that nobody was counting
+
+While testing the familiarity check, I sent a few images through the website in heatmap mode (The Mousetrap) and checked the metrics. Nothing had moved. Not the new familiarity counter, and not even the cache hits and misses, which had been there for weeks.
+
+The reason: the `/explain` route never went through the inference service. It asked the PyTorch model for the confidence and built the verdict itself, so every heatmap request skipped the cache, the metrics and the familiarity check. It also meant the two modes could give slightly different confidences for the same image, one from ONNX and one from PyTorch. The tests never caught it because each route was tested on its own, and nothing checked that both took the same path.
+
+**Fix:** `/explain` now gets its verdict from `service.predict`, exactly like `/predict`, and uses the PyTorch model only to draw the heatmap. Heatmap mode got about 50 ms slower; in exchange, both modes always agree, a repeated image gets its verdict from the cache, and every request shows up in Grafana. A metric that misses half the traffic is worse than no metric, because you trust it.
 
 ---
 
@@ -274,20 +335,4 @@ Training runs on Kaggle's free GPUs, and this is where I lost the most hours.
 
 **If it doesn't show progress, you can't tell slow from stuck.** I'd have saved whole evenings with a progress bar.
 
-
-
-bahset: An analogy: a person 2 metres tall is unusual; one who's 1.75 m tall and weighs 40 kg is more unusual, even though both numbers are individually normal. Mahalanobis catches unusual combinations, not just unusual values.
-
-Why this one, and not the alternatives?
-
-Option	Why not (here)
-The model's own confidence ("unsure if the score is near 0.5")	That's exactly what fails: on unfamiliar images it was confident 88% of the time. We need a signal that doesn't come from the score.
-Plain (Euclidean) distance	Ignores that the features have different scales and move together, as above.
-Nearest neighbours (distance to the closest training images)	Often works well, but the API would have to store thousands of training feature vectors and compare against all of them on every upload. That's heavier on a small free server.
-Training a separate "unfamiliar detector"	Needs examples of "unfamiliar" to learn from, which would mean using the held-out sets, and then we couldn't test on them honestly.
-
-Mahalanobis needs no retraining, fits in one small file (the class centres plus one 576×576 matrix, about 1.3 MB), costs one matrix multiplication per upload, and is a well-known method for exactly this job: catching inputs unlike the training data.
-
-
-
- It needs a forward and backward pass through the model, about 300-500 ms of CPU work
+**Test the pipeline small before running it big.** A run that fails after three hours costs an evening. The same failure in a seven-minute test run costs a coffee.
