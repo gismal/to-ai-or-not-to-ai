@@ -570,6 +570,11 @@
       font-size: 12px
     }
 
+    .btn-hint {
+      opacity: .6;
+      font-size: .85em
+    }
+
     /* Error + loader */
     .err {
       font-size: 12px;
@@ -601,7 +606,7 @@
 
     .elapsed {
       font-size: 11px;
-      color: var(--dim)
+      color: var(--muted)
     }
 
     .sr-only {
@@ -893,8 +898,8 @@
     }
 
     .broadside-note {
-      font-size: 11px;
-      color: var(--dim);
+      font-size: 12px;
+      color: var(--muted);
       letter-spacing: .04em;
       margin: -12px 0 22px
     }
@@ -950,6 +955,15 @@
       background: linear-gradient(90deg, rgba(39, 174, 96, .55), rgba(212, 160, 23, .55) 55%, rgba(192, 57, 43, .55))
     }
 
+    .conf-band {
+      position: absolute;
+      top: -2px;
+      bottom: -2px;
+      border-left: 1px solid var(--muted);
+      border-right: 1px solid var(--muted);
+      background: rgba(255, 255, 255, .06)
+    }
+
     .conf-marker {
       position: absolute;
       top: -4px;
@@ -964,7 +978,7 @@
       display: flex;
       justify-content: space-between;
       font-size: 9px;
-      color: var(--dim);
+      color: var(--muted);
       text-transform: uppercase;
       letter-spacing: .1em;
       font-weight: 600;
@@ -1258,8 +1272,8 @@
     }
 
     .anno-domini {
-      font-size: 9px;
-      color: rgba(255, 255, 255, .45);
+      font-size: 10px;
+      color: rgba(255, 255, 255, .6);
       text-align: center;
       margin-top: 28px;
       letter-spacing: .2em;
@@ -1456,6 +1470,8 @@
       { src: '/static/samples/unsure.jpg', label: 'A hard case' },
     ];
     // Optional per sample: pos: 'center 10%' moves the crop (left-right, top-bottom).
+    // Where the verdicts change, as P(AI). Must match MODEL_THRESHOLD and MODEL_THRESHOLD - GRAY_AREA_MARGIN on the server.
+    const ZONE = { real: 0.40, ai: 0.75 };
     const WAKING_AFTER_S = 8;      // an analysis this slow means the server was asleep
     const COLD_AFTER_MS = 1500;    // a /health ping this slow on page load means the same
 
@@ -1487,7 +1503,7 @@
 ];
 
     const EXT_ACTS = [
-      ['Act I', 'Install the extension', 'Load from the Chrome Web Store or install unpacked via developer mode.'],
+      ['Act I', 'Install the extension', 'Coming soon to the Chrome Web Store. Until then, load it unpacked in developer mode.'],
       ['Act II', 'Ready from the first moment', 'The public demo is built in. For higher limits, add your own server or key under "Use your own server or key" in the popup.'],
       ['Act III', 'Right-click any image', 'Summon the detector on any canvas across the wide web.'],
       ['Act IV', 'Behold the verdict', 'A popup reveals the truth: confidence scores and GradCAM heatmaps.'],
@@ -1730,7 +1746,7 @@
               <path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z" /><line x1="16" y1="8" x2="2" y2="22" /><line x1="17.5" y1="15" x2="9" y2="15" />
             </svg>
             <div className="drop-primary">Hark! Drop thy image here, or Ctrl+V</div>
-            <div className="drop-hint">A blank canvas awaits · JPEG · PNG · WebP</div>
+            <div className="drop-hint">A blank canvas awaits · JPEG · PNG · WebP · photographs only</div>
           </div>
           <div className="gloss">Tread the boards: place thy image upon the stage for examination by the learned engine.</div>
         </div>
@@ -1875,16 +1891,16 @@
           <div className="broadside-ornament" aria-hidden="true">❧  ❦  ❧</div>
           <div className={`broadside-verdict ${cls}`}>{LABELS[pred] || pred}</div>
           <div className="broadside-heraldry">
-            {HERALDRY[pred]}{isDefinite(pred) && ` · ${(certainty(pred, confidence) * 100).toFixed(1)}% sure`}
+            {HERALDRY[pred]}{isDefinite(pred) && ` · ${(certainty(pred, confidence) * 100).toFixed(1)}% by the model's reckoning`}
           </div>
           <div className="broadside-sub">{SUBS[pred]}</div>
-                    <div className="broadside-note">A probability, not proof. Weigh it alongside other evidence.</div>
+          <div className="broadside-note">A probability, not proof. Weigh it alongside other evidence.</div>
+          <div className="broadside-note">Built for photographs: screenshots, drawings and edited photos are outside what it can judge.</div>
           {result.familiar === false && (
-            <div className="broadside-note">Built for photographs. Screenshots, drawings and edited photos are outside what it can judge.</div>
+            <div className="broadside-note">This image looks unlike anything the model was trained on, so it won't give a definite answer.</div>
           )}
           <div className="broadside-rule" aria-hidden="true">─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─</div>
-          <div 
-          className="broadside-meta">
+          <div className="broadside-meta">
             <span>{formatFilename(result.filename)}</span><span className="sep">·</span>
             <span className="serif-detail">{mode === 'explain' ? 'The Mousetrap' : 'Fast'}</span><span className="sep">·</span>
             <span>{result.processing_time_ms} ms</span>
@@ -1897,7 +1913,11 @@
               <span className="conf-label">Soliloquy</span>
               <span className="conf-score">{(confidence * 100).toFixed(1)}% machine-made</span>
             </div>
-            <div className="conf-track"><div className="conf-marker" style={{ left: `${pos}%` }} /></div>
+            <div className="conf-track">
+              {/* the uncertain zone: must match MODEL_THRESHOLD (0.75) and GRAY_AREA_MARGIN (0.35) on Render */}
+              <div className="conf-band" style={{ left: `${ZONE.real * 100}%`, width: `${(ZONE.ai - ZONE.real) * 100}%` }} />
+              <div className="conf-marker" style={{ left: `${pos}%` }} />
+            </div>
             <div className="conf-zones">
               <span className="zone-tip" tabIndex={0} data-tip="The Infant: certainty of origin, born of mortal hands.">Real</span>
               <span className="zone-tip" tabIndex={0} data-tip="The Justice: in fair round belly, weighing all sides with scholarly indecision.">Uncertain</span>
@@ -1922,12 +1942,12 @@
               <button className="feedback-btn down" aria-label="Wrong verdict" title="Wrong (W)" onClick={() => onFeedback('disagree')}>↓</button>
             </div>
           )}
-          <div className="actions"><button className="btn-reset" onClick={onExeunt}>Exeunt</button></div>
+          <div className="actions"><button className="btn-reset" onClick={onExeunt}>Exeunt <span className="btn-hint">· try another image</span></button></div>
         </section>
       );
     }
 
-    function ExtSection() {
+    function ExtSection({ modelVersion }) {
       const [open, setOpen] = useState(false);
       return (
         <div>
@@ -1946,7 +1966,7 @@
               ))}
             </div>
           )}
-          <div className="anno-domini">To AI or Not to AI · Anno Domini MMXXVI · v II.0.0</div>
+          <div className="anno-domini">To AI or Not to AI · Anno Domini MMXXVI{modelVersion && ` · model ${modelVersion}`}</div>
           <div className="colophon">
             <a href="/privacy">Privacy</a>
             <span className="sep" aria-hidden="true">·</span>
@@ -1967,6 +1987,7 @@
       const [error, setError] = useState(null);
       const [errCode, setErrCode] = useState(null);
       const [preview, setPreview] = useState(null);
+      const [modelVersion, setModelVersion] = useState(null);
       const [showUrl, setShowUrl] = useState(false);
       const [urlInput, setUrlInput] = useState('');
       const [round, setRound] = useState(0);
@@ -2112,6 +2133,7 @@
             if (done) return;
             done = true; clearTimeout(slow);
             setServer((s) => (s === 'cold' ? 'opening' : 'warm'));
+            res.json().then((h) => setModelVersion(h?.model?.version)).catch(() => {});   // shown in the footer
           } catch {
             if (done) return;
             if (Date.now() - pageStart.current < 120000) retry = setTimeout(ping, 3000);
@@ -2128,7 +2150,7 @@
       }, [server]);
 
       useEffect(() => {                                       // console easter egg, once
-        console.log('%c\n  Sonnet XVIII (Adapted)\n\n  Shall I compare thee to a human hand?\n  Thou art more doubtful and more generate.\n  Rough algorithms do shake the darling buds of May,\n  And summer\'s lease hath all too short a render.\n\n  - To AI or Not to AI, v2.0.0\n',
+        console.log('%c\n  Sonnet XVIII (Adapted)\n\n  Shall I compare thee to a human hand?\n  Thou art more doubtful and more generate.\n  Rough algorithms do shake the darling buds of May,\n  And summer\'s lease hath all too short a render.\n\n  - To AI or Not to AI\n',
           'font-style:italic;color:#a1a1aa;font-family:serif;font-size:13px;');
       }, []);
       useEffect(() => { document.body.classList.toggle('first-folio', folio); local.set('aon_folio', folio ? '1' : '0'); }, [folio]);
@@ -2175,7 +2197,7 @@
                 <div className="ornament" aria-hidden="true">❧  ❦  ❧</div>
                 <h1 className="playbill-quote">"To AI or Not to AI, That's the Question."</h1>
                 <div className="playbill-attribution">after Hamlet, Act III, Scene I</div>
-                <p className="playbill-plain">Upload an image. The model says AI-made, human-made, or honestly not sure, and shows you where it looked.</p>
+                <p className="playbill-plain">Upload a photograph. The model says AI-made, human-made, or honestly not sure, and shows you where it looked.</p>
                 <div className="ornament" style={{ fontSize: 11, letterSpacing: '.4em' }} aria-hidden="true">══════════════════</div>
                 <div className="playbill-byline">A Philosophical Enquiry in Five Acts</div>
                 <div className="playbill-edition">Presented at the Globe Theatre of the Web</div>
@@ -2245,7 +2267,7 @@
 
             <div className="act-label">ACT V · The Epilogue</div>
             <div className="fleuron" aria-hidden="true">❧  ❦  ❧</div>
-            <ExtSection />
+            <ExtSection modelVersion={modelVersion} />
           </main>
 
           <div className="prompters-box">
@@ -2253,7 +2275,7 @@
             <div className="kb"><kbd>E</kbd> The Mousetrap</div>
             <div className="kb"><kbd>F</kbd> Fast mode</div>
             <div className="kb"><kbd>U</kbd> Summon URL</div>
-            <div className="kb"><kbd>R</kbd> Exeunt</div>
+            <div className="kb"><kbd>R</kbd> Exeunt (try another)</div>
             <div className="kb"><kbd>Ctrl+V</kbd> Paste image</div>
             {result && !feedback && (<><div className="kb"><kbd>C</kbd> Correct</div><div className="kb"><kbd>W</kbd> Wrong</div></>)}
           </div>
