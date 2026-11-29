@@ -1,5 +1,5 @@
 {
-    "model_version": "v2.1.0",
+    "model_version": "v2.1.1",
     "trained_at": "2026-11-26T22:32:41.300302+00:00",
     "base_model": "MobileNetV3_Small",
     "classes": [
@@ -167,7 +167,7 @@
     },
     "sha256": {
         "best_checkpoint.pt": "df6eaa63d79c2e48599c333851bd16d907b01c4f5f6e0d40fb0d0948a4df06fa",
-        "familiarity.npz": "88fe1f699a635e4b84edddd0817d1b0c97fc24ab713bf0541ee343930d2a7a40",
+        "familiarity.npz": "3ec7902b9f986a857f5eaf87a8bd27a48db74160551649f4c1eb7f629e04bf58",
         "model_v1.onnx": "7ad58bcefe4a073e0aca37ccfc0327f7695527f62b92f8e75d3f27dbca4b1bf5",
         "model_v1.onnx.data": "62dc3d6eada0149af43f6765e517d8728faa108fda77dbfc204825b0959d03d7"
     },
@@ -176,33 +176,33 @@
         "fitted_on": "8,000 training images",
         "threshold_chosen_on": "validation set",
         "percentile": 95.0,
-        "threshold": 30.576,
+        "threshold": 30.5848,
         "test_set": {
             "images": 8205,
-            "flagged_unfamiliar": 0.0541,
-            "decided_share": 0.9102,
-            "accuracy_when_decided": 0.9637
+            "flagged_unfamiliar": 0.0556,
+            "decided_share": 0.9064,
+            "accuracy_when_decided": 0.9648
         },
         "held_out": {
             "images": 3399,
             "flagged_unfamiliar": 0.0109,
-            "decided_share": 0.8758,
-            "accuracy_when_decided": 0.4945
+            "decided_share": 0.8735,
+            "accuracy_when_decided": 0.4938
         },
         "without_check": {
             "test": {
                 "images": 8205,
                 "flagged_unfamiliar": 0.0,
-                "decided_share": 0.9617,
-                "accuracy_when_decided": 0.9613
+                "decided_share": 0.9589,
+                "accuracy_when_decided": 0.962
             },
             "held-out": {
                 "images": 3399,
                 "flagged_unfamiliar": 0.0,
-                "decided_share": 0.8864,
-                "accuracy_when_decided": 0.4939
+                "decided_share": 0.8841,
+                "accuracy_when_decided": 0.4935
             }
         },
-        "measured_at_commit": "714ff273fd3cc95443630b402239eefebd9724a6"
+        "measured_at_commit": "43ac417332cea6a9d84305aad695c263b4441fc1"
     }
 }
