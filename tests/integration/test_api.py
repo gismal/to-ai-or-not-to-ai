@@ -31,15 +31,8 @@ VALID_API_KEY = settings.API_KEY.get_secret_value()
 class FakeExplainer:
     """Returns a fixed heatmap; the verdict comes from the mocked inference service."""
 
-    async def explain(self, *args, **kwargs):
-        return {
-            "filename": "test.png",
-            "prediction": "REAL",
-            "confidence": 0.99,
-            "status": "SUCCESS",
-            "processing_time_ms": 150.0,
-            "heatmap_base64": "dummy_base64_string",
-        }
+    async def explain(self, image_bytes, filename):
+        return "dummy_base64_string"
 
 
 @pytest.fixture

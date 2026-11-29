@@ -4,7 +4,6 @@ Preprocessing in this module must match the validation transform used in trainin
 different inputs than it learned from
 """
 
-import concurrent.futures
 import io
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -13,7 +12,6 @@ import numpy as np
 import onnxruntime as ort
 from PIL import Image
 
-from src.config import settings
 from src.core.enums import InferenceStatus
 from src.logger import logger
 from src.ml.base import BaseMLEngine
@@ -32,7 +30,6 @@ class InferenceResult:
     Attributes:
         image (str): The filename label
         confidence (float): Probability that the image is AI-generated, ranging from 0.0 to 1.0
-        detected (bool): True if the confidence score meets or exceeds the threshold
         status (InferenceStatus): Inference status 'SUCCESS' or 'FAILED'
         error (str | None): Exception message if an error occurred, otherwise None
         features (np.ndarray | None): The 576 pooled features before the classifier, used for
@@ -41,7 +38,6 @@ class InferenceResult:
 
     image: str
     confidence: float = 0.0
-    detected: bool = False
     status: InferenceStatus = InferenceStatus.SUCCESS
     error: str | None = None
     features: np.ndarray | None = field(default=None, repr=False)
@@ -89,7 +85,6 @@ class ONNXPredictor(BaseMLEngine):
             FileNotFoundError: If the specified ONNX model file does not exist
 
         """
-        self.threshold = settings.MODEL_THRESHOLD
         self._session: ort.InferenceSession | None = None
         self._input_name: str | None = None
         self._has_features = False
@@ -174,20 +169,18 @@ class ONNXPredictor(BaseMLEngine):
             # taking the raw scores
             logits = preds[0]
 
-            # softmax turns the two raw scores into probabilities that add up to 1
-            # substracting the max first avoids overflow
+            # softmax turns the two raw scores into probabilities that add up to 1;
+            # subtracting the max first avoids overflow and doesn't change the result
             exp = np.exp(logits - logits.max())
             probs = exp / exp.sum()
-            confidence_score = float(
-                probs[0]
-            )  # class 0 is AI_GENERATED, class 1 is REAL
+            # class 0 is AI_GENERATED, class 1 is REAL
+            confidence_score = float(probs[0])
 
+            # only models exported with the familiarity output (v2.1+) have a second output
             features = np.asarray(outputs[1])[0] if self._has_features else None
             return InferenceResult(
                 image=filename,
                 confidence=round(confidence_score, 4),
-                detected=confidence_score >= self.threshold,
-                # only models exported with the familiarity output (v2.1+) have a second output
                 features=features,
             )
 
@@ -195,80 +188,3 @@ class ONNXPredictor(BaseMLEngine):
             return InferenceResult(
                 image=filename, status=InferenceStatus.FAILED, error=str(e)
             )
-
-    def predict_batch(
-        self, image_paths: list[str | Path], max_workers: int = 4, max_batch: int = 32
-    ) -> list[InferenceResult]:
-        """
-        Batch Inference using multi-threading for preprocessing and vectorized batch execution
-        for higher throughput
-
-        Args:
-            image_paths (list[str | Path]): list of paths to the image files to be analyzed
-            max_workers (int): Maximum concurrent threads for parallel image preprocessing
-            max_batch (int): Maximum allowable images per batch to prevent OOM.
-        Returns:
-            list[InferenceResult]: A list containing the prediction outcomes, confidence scores and status flags
-        """
-        if self._session is None or self._input_name is None:
-            raise RuntimeError(
-                "ONNXPredictor is not loaded — call _load() before predict()"
-            )
-
-        # OOM Guard: Prevent memory overload by capping batch size
-        original_count = len(image_paths)
-        if original_count > max_batch:
-            image_paths = image_paths[:max_batch]
-            logger.warning(f"Truncating from {original_count} to {max_batch}")
-
-        results, valid_batch = [], []
-
-        # Preprocess images in parallel to avoid CPU bottleneck
-        # I choose ThreadPoolExecutor because it's lightweight. It has no pickling costs, no overhead
-        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
-            for path_str, tensor, error in executor.map(_preprocess, image_paths):
-                if error:
-                    results.append(
-                        InferenceResult(
-                            image=path_str, status=InferenceStatus.FAILED, error=error
-                        )
-                    )
-                else:
-                    valid_batch.append((path_str, tensor))
-
-        if not valid_batch:
-            return results
-
-        valid_paths, valid_tensor = zip(*valid_batch)
-        try:
-            # Stacking individual tensors into a single batch matrix.
-            # Thanks to this model will process them as a whole not each by one
-            batch_data = np.stack([t.squeeze(0) for t in valid_tensor], axis=0)
-            outputs = self._session.run(None, {self._input_name: batch_data})  # type: ignore
-
-            batch_logits = np.asarray(outputs[0])
-
-            # Softmax loop to get overall confidence score
-            for path_str, logits in zip(valid_paths, batch_logits):
-                exp = np.exp(logits - np.max(logits))
-                probs = exp / np.sum(exp)
-                confidence_score = float(probs[0])
-
-                results.append(
-                    InferenceResult(
-                        image=path_str,
-                        confidence=round(confidence_score, 4),
-                        detected=confidence_score >= self.threshold,
-                    )
-                )
-        except Exception as e:
-            results.extend(
-                [
-                    InferenceResult(
-                        image=p, status=InferenceStatus.FAILED, error=str(e)
-                    )
-                    for p in valid_paths
-                ]
-            )
-
-        return results
