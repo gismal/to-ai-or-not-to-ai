@@ -1,12 +1,10 @@
 """
 ExplainabilityService
-Generates GradCAM heatmaps using the PyTorch checkpoint.
+Generates GradCAM heatmaps using the PyTorch weights.
 
-Why PyTorch and not ONNX?
-ONNX is a static computation graph — it doesn't expose the gradient hooks
-that GradCAM needs. We keep the PyTorch checkpoint alongside the ONNX model
-specifically for this purpose. Inference stays fast via ONNX; explanations
-use PyTorch on-demand.
+The verdict comes  from ONNX through the service (InferenceService) and is not part of this class.
+This class only generates the heatmap for the image.
+
 """
 
 import asyncio
@@ -38,20 +36,19 @@ class ExplainabilityService(BaseMLEngine):
     """
     Loads the PyTorch checkpoint and runs GradCAM on demand.
 
-    Focused on the `model.features[-1]` which is the last convolutional
-    block before the classifier head, where the most semantically rich spatial
-    features live.
+    Focused on the `model.features[-1]` which is the last convolutional block before the final spatial map before pooling, which is perfect
+    for GradCAM, to show where the model is looking during its decision.
     """
 
     def __init__(self, checkpoint_path: str | Path, num_classes: int = 2) -> None:
         """
         Args:
-            - checkpoint_path: Path to best_checkpoint.pt saved by train.py
-            - num_classes:     Must match what the model was trained with (1 for binary)
+            checkpoint_path: Path to best_checkpoint.pt saved by train.py
+            num_classes:     Must match what the model was trained with (1 for binary)
 
         Raises:
-            - FileNotFoundError: If checkpoint doesn't exist — caught at startup so
-                               we know immediately, not on the first explain request.
+            FileNotFoundError: If checkpoint doesn't exist — caught at startup so we know immediately,
+            not on the first explain request.
         """
         self.num_classes = num_classes
         self.model = None
@@ -81,8 +78,8 @@ class ExplainabilityService(BaseMLEngine):
     def _preprocess(self, image_bytes: bytes) -> tuple[torch.Tensor, np.ndarray]:
         """
         Returns two things from the same image:
-        - normalized tensor  to  feed  the model
-        - float [0,1] array  for the base image for the heatmap overlay
+            normalized tensor  to  feed  the model
+            float [0,1] array  for the base image for the heatmap overlay
 
         They must come from the same resize operation so the overlay aligns.
         """
@@ -102,11 +99,13 @@ class ExplainabilityService(BaseMLEngine):
 
     def _run_gradcam(self, image_bytes: bytes) -> tuple[float, str]:
         """
-        Synchronous GradCAM execution — called via asyncio.to_thread.
+        Synchronous GradCAM execution, called via asyncio.to_thread.
+        asyncio.to_thread is used to avoid blocking the event loop because GradCAM is CPU-bound.
+        See more detail in ENGINEERING.md
 
         Returns:
-            - confidence:   raw softmax score from the model
-            - heatmap_b64:  base64-encoded PNG of the overlay
+            confidence:   raw softmax score from the model
+            heatmap_b64:  base64-encoded PNG of the overlay
         """
         input_tensor, original_image = self._preprocess(image_bytes)
 
@@ -140,16 +139,15 @@ class ExplainabilityService(BaseMLEngine):
         """
         Async entry point
         Args:
-            - image_bytes:     Raw bytes of the uploaded image
-            - filename:        Safe filename (already sanitized by the route)
-            - decide_class_fn: Passed in from InferenceService._decide_class so
-                             the uncertainty boundary logic isn't duplicated here
+            image_bytes:     Raw bytes of the uploaded image
+            filename:        Safe filename (already sanitized by the route)
+            decide_class_fn: Passed in from InferenceService._decide_class so the uncertainty boundary logic isn't duplicated here
 
         Returns:
-            - dict matching ExplainResponse schema
+            dict matching ExplainResponse schema
 
         Raises:
-            - ModelInferenceError: If GradCAM fails for any reason
+            ModelInferenceError: If GradCAM fails for any reason
         """
         start = time.time()
 
