@@ -1,17 +1,13 @@
 """
-ExplainabilityService
-Generates GradCAM heatmaps using the PyTorch weights.
+GradCAM heatmaps from the PyTorch weights.
 
-The verdict comes  from ONNX through the service (InferenceService) and is not part of this class.
-This class only generates the heatmap for the image.
-
+The verdict comes from ONNX through InferenceService, not from here:
+this module only draws where the model looked.
 """
 
 import asyncio
 import base64
 import io
-import time
-from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -22,12 +18,11 @@ from pytorch_grad_cam.utils.image import show_cam_on_image
 from torch import nn
 from torchvision import models
 
-from src.core.enums import InferenceStatus, PredictionLabel
 from src.core.exceptions import ModelInferenceError
 from src.logger import logger
 from src.ml.base import BaseMLEngine
 
-# Must match inference.py exactly — same normalization, same model sees same numbers
+# Must match src/ml/predictor.py exactly: same normalization, so the model sees the same numbers
 _MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 _STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
@@ -36,19 +31,19 @@ class ExplainabilityService(BaseMLEngine):
     """
     Loads the PyTorch checkpoint and runs GradCAM on demand.
 
-    Focused on the `model.features[-1]` which is the last convolutional block before the final spatial map before pooling, which is perfect
-    for GradCAM, to show where the model is looking during its decision.
+    GradCAM looks at `model.features[-1]`, the last convolutional block. Its output is the
+    final spatial map before pooling, so the heatmap shows where in the image the evidence came from.
     """
 
     def __init__(self, checkpoint_path: str | Path, num_classes: int = 2) -> None:
         """
         Args:
-            checkpoint_path: Path to best_checkpoint.pt saved by train.py
-            num_classes:     Must match what the model was trained with (1 for binary)
+            checkpoint_path: Path to best_checkpoint.pt saved by training.
+            num_classes: Must match training: 2 (AI_GENERATED, REAL).
 
         Raises:
-            FileNotFoundError: If checkpoint doesn't exist — caught at startup so we know immediately,
-            not on the first explain request.
+            FileNotFoundError: If the checkpoint doesn't exist, caught at startup
+                rather than on the first explain request.
         """
         self.num_classes = num_classes
         self.model = None
@@ -64,7 +59,9 @@ class ExplainabilityService(BaseMLEngine):
         in_features = self.model.classifier[-1].in_features
         self.model.classifier[-1] = nn.Linear(in_features, self.num_classes)  # type: ignore
 
-        checkpoint = torch.load(str(self.model_path), map_location="cpu")
+        checkpoint = torch.load(
+            str(self.model_path), map_location="cpu", weights_only=True
+        )
         self.model.load_state_dict(checkpoint["model_state_dict"])
         self.model.eval()
 
@@ -97,81 +94,36 @@ class ExplainabilityService(BaseMLEngine):
         )
         return tensor, img_array
 
-    def _run_gradcam(self, image_bytes: bytes) -> tuple[float, str]:
+    def _run_gradcam(self, image_bytes: bytes) -> str:
         """
-        Synchronous GradCAM execution, called via asyncio.to_thread.
-        asyncio.to_thread is used to avoid blocking the event loop because GradCAM is CPU-bound.
-        See more detail in ENGINEERING.md
-
-        Returns:
-            confidence:   raw softmax score from the model
-            heatmap_b64:  base64-encoded PNG of the overlay
+        Draws the GradCAM overlay and returns it as a base64 PNG. Runs in a worker thread.
         """
         input_tensor, original_image = self._preprocess(image_bytes)
 
         # GradCAM as context manager. it ensures hooks are cleaned up after use
-        # targets=None → GradCAM automatically targets the highest-scoring class
+        # targets=None: explain the class the model scores highest
         with GradCAM(model=self.model, target_layers=self.target_layers) as cam:
             grayscale_cam = cam(input_tensor=input_tensor, targets=None)[0]  # type: ignore
 
         overlay = show_cam_on_image(original_image, grayscale_cam, use_rgb=True)
-
-        with torch.no_grad():  # type: ignore
-            assert self.model is not None
-            output = self.model(input_tensor)
-            probs = torch.softmax(output[0], dim=0)
-            confidence = float(probs[0])
-
         buffer = io.BytesIO()
         Image.fromarray(overlay).save(buffer, format="PNG")
-        heatmap_b64 = base64.b64encode(buffer.getvalue()).decode("utf-8")
-
-        return confidence, heatmap_b64
+        return base64.b64encode(buffer.getvalue()).decode("utf-8")
 
     # ── Public API ────────────────────────────────────────────────────────────
 
-    async def explain(
-        self,
-        image_bytes: bytes,
-        filename: str,
-        decide_class_fn: Callable[[float], PredictionLabel],
-    ) -> dict:
+    async def explain(self, image_bytes: bytes, filename: str) -> str:
         """
-        Async entry point
-        Args:
-            image_bytes:     Raw bytes of the uploaded image
-            filename:        Safe filename (already sanitized by the route)
-            decide_class_fn: Passed in from InferenceService._decide_class so the uncertainty boundary logic isn't duplicated here
+        Returns the GradCAM heatmap for one image as a base64 PNG.
 
-        Returns:
-            dict matching ExplainResponse schema
+        The verdict isn't decided here: it comes from InferenceService, through ONNX.
 
         Raises:
             ModelInferenceError: If GradCAM fails for any reason
         """
-        start = time.time()
-
         try:
-            confidence, heatmap_b64 = await asyncio.to_thread(
-                self._run_gradcam, image_bytes
-            )
+            # GradCAM is CPU-heavy, keep away from the event loop
+            return await asyncio.to_thread(self._run_gradcam, image_bytes)
         except Exception as e:
             logger.error(f"GradCAM failed for {filename}: {e}", exc_info=True)
             raise ModelInferenceError(f"Explainability pipeline failed: {e}")
-
-        prediction = decide_class_fn(confidence)
-
-        if "UNCERTAIN" in prediction.value:
-            logger.warning(
-                f"UNCERTAIN on explain: {filename} (score: {confidence:.4f})"
-            )
-
-        return {
-            "filename": filename,
-            "confidence": round(confidence, 4),
-            "prediction": prediction,
-            "status": InferenceStatus.SUCCESS,
-            "heatmap_base64": heatmap_b64,
-            "processing_time_ms": round((time.time() - start) * 1000, 2),
-            "cached": False,
-        }
