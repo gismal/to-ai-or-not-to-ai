@@ -10,6 +10,7 @@ import base64
 import io
 from pathlib import Path
 
+import cv2
 import numpy as np
 import torch
 from PIL import Image
@@ -102,7 +103,9 @@ class ExplainabilityService(BaseMLEngine):
         with GradCAM(model=self.model, target_layers=self.target_layers) as cam:
             grayscale_cam = cam(input_tensor=input_tensor, targets=None)[0]  # type: ignore
 
-        overlay = show_cam_on_image(original_image, grayscale_cam, use_rgb=True)
+        overlay = show_cam_on_image(
+            original_image, grayscale_cam, use_rgb=True, colormap=cv2.COLORMAP_INFERNO
+        )
         buffer = io.BytesIO()
         Image.fromarray(overlay).save(buffer, format="PNG")
         return base64.b64encode(buffer.getvalue()).decode("utf-8")
