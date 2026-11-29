@@ -1,15 +1,13 @@
 """
 How familiar does an image look to the model?
-
-Before deciding, the model turns every image its pooled features (its pooled features).
-Images like the training data land in a compact region of that space: very different images land far away.
+How familiar does an image look to the model?
+Before deciding, the model turns every image into 576 pooled features. Images like the training data land in a compact region of that space:
+very different images land far away.
 The region is summarized by one centre per class and a shared spread and an image's
 distance from the nearest centre (a Mahalanobis distance) says how unfamiliar it is.
-I used Mahalanobis because it first learns how much each number usually varies and which ones move together, then it
-measures distance relative to that. It catches unusual combinations.
-Beyond a threshold, chosen on
-familiar validation images only, the model's confidence isn't worth much, so the API stops giving
-a definite verdict.
+When enforced (FAMILIARITY_ENFORCE=true), an unfamiliar image loses its definite verdict.
+By default it runs in shadow mode: every image is measured and counted in the metrics, but no verdict changes.
+
 
 The statistics come from scripts/training/familiarity.py and live in models/familiarity.npz.
 """
@@ -27,22 +25,34 @@ def mahalanobis(
 ) -> np.ndarray:
     """
     Distance from each row of 'features' (n, d) to the nearest of 'means' (k,d)
+    I used Mahalanobis because it first learns how much each number usually varies and which ones move together, then it
+    measures distance relative to that. It catches unusual combinations. See more detail in ENGINEERING.md
     """
     diffs = features[:, None, :] - means[None, :, :]  # (n, k, d)
+    #  for each of the n images, for each of the k classes, compute the squared Mahalanobis distance
     squared = np.einsum("nkd,de,nke->nk", diffs, precision, diffs)
-    return np.sqrt(np.maximum(squared, 0.0)).min(axis=1)
+    # rounding can make a tiny distance slightly negative; clamp it so sqrt never gives NaN
+    distances = np.sqrt(np.maximum(squared, 0.0))  # (n, k)
+    # an image only has to look like one class to count as familiar: keep the nearest centre
+    return distances.min(axis=1)
 
 
 @dataclass(frozen=True)
 class FamiliarityCheck:
+    """
+    Class centres, shared precision and the cut-off, fitted once on training and validation images
+
+    """
+
     means: np.ndarray  # (classes, features)
     precision: np.ndarray  # (features, features): the inverse of the shared covariance
-    threshold: float  # distances aboce this count as unfamiliar
+    threshold: float  # threshold is the 95th percentile of the validation distances, so 5% of familiar images are above it and 95% below
 
     @classmethod
     def load(cls, path: Path = FAMILIARITY_PATH) -> "FamiliarityCheck | None":
         """
-        The check from disk or None if the file is missing or unreadable
+        The check from disk or None if the file is missing or broken. The check is optional, so the API starts without
+        it instead of crashing.
         """
         try:
             with np.load(path) as data:
@@ -55,6 +65,7 @@ class FamiliarityCheck:
         return check
 
     def distance(self, features: np.ndarray) -> np.ndarray:
+        """Distance to the nearest class centre for one image or a batch"""
         return mahalanobis(np.atleast_2d(features), self.means, self.precision)
 
     def is_unfamiliar(self, features: np.ndarray) -> bool:
