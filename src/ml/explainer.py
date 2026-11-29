@@ -21,10 +21,7 @@ from torchvision import models
 from src.core.exceptions import ModelInferenceError
 from src.logger import logger
 from src.ml.base import BaseMLEngine
-
-# Must match src/ml/predictor.py exactly: same normalization, so the model sees the same numbers
-_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
-_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+from src.ml.predictor import _MEAN, _STD, _resize
 
 
 class ExplainabilityService(BaseMLEngine):
@@ -80,7 +77,7 @@ class ExplainabilityService(BaseMLEngine):
 
         They must come from the same resize operation so the overlay aligns.
         """
-        img = Image.open(io.BytesIO(image_bytes)).convert("RGB").resize((224, 224))
+        img = _resize(Image.open(io.BytesIO(image_bytes)))
 
         img_array = np.array(img, dtype=np.float32) / 255.0
 

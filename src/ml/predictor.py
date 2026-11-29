@@ -20,6 +20,12 @@ from src.ml.base import BaseMLEngine
 # training normalizes the images with them.
 _MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 _STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+INPUT_SIZE = (224, 224)
+
+
+def _resize(img: Image.Image) -> Image.Image:
+    """Resizes exactly like training: torchvision's Resize uses bilinear, PIL's default is bicubic"""
+    return img.convert("RGB").resize(INPUT_SIZE, Image.Resampling.BILINEAR)
 
 
 @dataclass
@@ -52,7 +58,7 @@ def _preprocess(image_source):
     """
     try:
         with Image.open(image_source) as img:
-            img = img.convert("RGB").resize((224, 224))
+            img = _resize(img)
             # convert to numpy, scaled to 0-1
             img_data = np.array(img, dtype=np.float32) / 255.0
             # normalize using the global mean and std values
