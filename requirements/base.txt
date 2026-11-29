@@ -36,7 +36,7 @@ flatbuffers==25.12.19
 # ── GradCAM (PyTorch CPU-only) ────────────────────────────────────────────────
 # CPU-only torch — much smaller than full torch (~300MB vs ~2GB)
 # Install via Dockerfile with: --index-url https://download.pytorch.org/whl/cpu
-torch==2.12.0
+torch==2.15.0
 torchvision==0.27.0
 grad-cam==1.5.7
 opencv-python-headless==4.8.1.78
