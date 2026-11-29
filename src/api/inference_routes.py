@@ -5,6 +5,7 @@ Inference domain: predict, predict-batch, explain
 
 import asyncio
 import io
+import time
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -140,7 +141,7 @@ async def predict_batch(
         try:
             content_bytes, safe_name = await _read_and_validate(request, f)
             result = await service.predict(content_bytes, safe_name)
-            data: dict = result if isinstance(result, dict) else result.model_dump()
+            data: dict = result.model_dump()
             background_tasks.add_task(
                 _log_prediction,
                 filename=safe_name,
@@ -205,17 +206,18 @@ async def explain_image(
     service: InferenceService = Depends(get_inference_service),
     explainer: ExplainabilityService = Depends(get_explainability_service),
 ):
+    start = time.perf_counter()
     content_bytes, safe_filename = await _read_and_validate(request, file)
     verdict = await service.predict(content_bytes, safe_filename)
-    result = await explainer.explain(
-        image_bytes=content_bytes,
-        filename=safe_filename,
-        decide_class_fn=service._decide_class,
-    )
+    heatmap = await explainer.explain(content_bytes, safe_filename)
+
     result = {
-        **result,
-        "prediction": verdict.prediction,
-        "confidence": verdict.confidence,
+        **verdict.model_dump(),
+        "heatmap_base64": heatmap,
+        # the whole request, verdict and heatmap together
+        "processing_time_ms": round((time.perf_counter() - start) * 1000, 2),
+        # the heatmap is always drawn fresh, even if the verdict came from the cache
+        "cached": False,
     }
 
     background_tasks.add_task(
