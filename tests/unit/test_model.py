@@ -13,6 +13,7 @@ from hypothesis import strategies as st
 from PIL import Image
 from prometheus_client import REGISTRY
 
+from scripts.training.data import get_transforms
 from src.core.enums import InferenceStatus, PredictionLabel
 from src.ml.familiarity import FamiliarityCheck
 from src.ml.predictor import _preprocess
@@ -278,3 +279,20 @@ async def test_shadow_mode_measures_but_does_not_change_the_verdict(image_bytes)
     assert response.prediction == PredictionLabel.AI_GENERATED
     assert response.familiar is None
     assert unfamiliar_count() == before + 1
+
+
+def test_serving_preprocessing_matches_training():
+    """The API must feed the model exactly what training's validation transform produced."""
+    rng = np.random.default_rng(0)
+    # random noise is the harshest case: every pixel depends on how the resize interpolates
+    image = Image.fromarray(rng.integers(0, 256, (300, 400, 3), dtype=np.uint8))
+    buf = io.BytesIO()
+    image.save(buf, format="PNG")
+    buf.seek(0)
+
+    _, served, error = _preprocess(buf)
+    _, val_transform = get_transforms()
+    trained = val_transform(image).numpy()[None]
+
+    assert error is None
+    np.testing.assert_allclose(served, trained, atol=1e-5)
