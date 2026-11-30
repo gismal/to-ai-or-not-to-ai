@@ -1,6 +1,6 @@
 """
-src/api/inference_routes.py
-Inference domain: predict, predict-batch, explain
+Inference endpoints (/predict, /predict-batch, /explain) and the shared upload validation.
+All need an API key; the demo key has its own limits.
 """
 
 import asyncio
@@ -41,6 +41,7 @@ from src.schemas.explain import ExplainResponse
 from src.schemas.predict import PredictionResponse
 from src.services.inference_service import InferenceService
 
+# every route here needs a valid key; the demo key also gets its own per-key limit
 router = APIRouter(
     prefix="/v1/inference",
     tags=["Inference"],
@@ -49,7 +50,13 @@ router = APIRouter(
 
 
 def _with_model_version(result: Any, request: Request) -> Any:
-    """Adds the serving model's version to a prediction (a dict or a response model)."""
+    """
+    Adds the serving model's version to a prediction.
+    Why: docs/ENGINEERING-DECISIONS.md#every-answer-says-which-model-gave-it
+
+    Returns:
+        The same kind it was given: a dict or a response model.
+    """
     version = current_model_info(request).version
     if isinstance(result, dict):
         return {**result, "model_version": version}
@@ -57,15 +64,20 @@ def _with_model_version(result: Any, request: Request) -> Any:
 
 
 # ── Predict ───────────────────────────────────────────────────────────────────
-
-
 async def _log_prediction(**fields: Any) -> None:
     """
     Writes one prediction log row after the response has been sent.
 
-    Run as a background task with its own session, because the request's session is already
-    closed by the time background tasks run. It never raises: a failed log write must not break the
-    connection the response went out on.
+    Uses its own database session, because the request's session is already closed
+    when background tasks run. Never raises: a failed log write must not break an answer.
+    Why? more details: docs/ENGINEERING-DECISIONS.md#logging-never-blocks-or-breaks-an-answer
+
+    Args:
+        **fields: The fields to write to the prediction log, including:
+            filename: safe sanitized filename
+            confidence: float
+            predicted_label: str
+            processing_time_ms: float
     """
     try:
         async with AsyncSessionLocal() as session:
@@ -97,7 +109,7 @@ async def _log_prediction(**fields: Any) -> None:
             "description": "The course of true inference never did run smooth. — adapted, A Midsummer Night's Dream"
         },
     },
-    description="Accepts an image file, validates the format and executes ONNX inference",
+    description="Validates the image and returns a verdict",
 )
 @limiter.limit(lambda: settings.PREDICT_RATE_LIMIT)
 async def predict_image(
@@ -106,6 +118,12 @@ async def predict_image(
     file: UploadFile = File(...),
     service: InferenceService = Depends(get_inference_service),
 ):
+    """
+    Validates the upload, gets the verdict from InferenceService, and logs it in the background so the answer isn't kept waiting.
+
+    Returns:
+        PredictionResponse: The prediction result with model version and processing time.
+    """
     content_bytes, safe_filename = await _read_and_validate(request, file)
     result = await service.predict(content_bytes, safe_filename)
 
@@ -120,8 +138,6 @@ async def predict_image(
 
 
 # ── Predict Batch ─────────────────────────────────────────────────────────────
-
-
 @router.post(
     "/predict-batch",
     response_model=BatchPredictionResponse,
@@ -134,6 +150,15 @@ async def predict_batch(
     files: list[UploadFile] = File(...),
     service: InferenceService = Depends(get_inference_service),
 ):
+    """
+    Processes a batch of image files concurrently, validating each and executing ONNX inference.
+    Similar to /predict, but handles multiple files in one request.
+
+    Returns:
+        BatchPredictionResponse: The batch prediction results with counts of successful and failed predictions.
+    """
+
+    # over the limit: score the first MAX_BATCH_SIZE images instead of rejecting the whole batch
     if len(files) > settings.MAX_BATCH_SIZE:
         files = files[: settings.MAX_BATCH_SIZE]
 
@@ -161,13 +186,14 @@ async def predict_batch(
             logger.warning(f"Batch item format failed ({f.filename}): {exc}")
             return {"filename": f.filename, "error": str(exc), "status": "FAILED"}
         except Exception as exc:
-            # Unexpected server errors
             logger.error(
                 f"Batch item failed unexpectedly ({f.filename}): {exc}", exc_info=True
             )
             return {"filename": f.filename, "error": str(exc), "status": "FAILED"}
 
+    # Process all files concurrently and gather results
     results = await asyncio.gather(*[process_one(f) for f in files])
+    # one bad file doesn't fail the batch: it comes back as a FAILED item
     successful = sum(1 for r in results if r.get("status") != "FAILED")
 
     return BatchPredictionResponse(
@@ -178,9 +204,7 @@ async def predict_batch(
     )
 
 
-# ── Explain ───────────────────────────────────────────────────────────────────
-
-
+# ──Explain ───────────────────────────────────────────────────────────────────
 @router.post(
     "/explain",
     response_model=ExplainResponse,
@@ -206,10 +230,20 @@ async def explain_image(
     service: InferenceService = Depends(get_inference_service),
     explainer: ExplainabilityService = Depends(get_explainability_service),
 ):
+    """
+    The verdict plus a GradCAM heatmap of where the model looked.
+
+    The verdict takes the same path as /predict (cache, metrics, familiarity), so both modes
+    always agree; the heatmap is drawn fresh every time. Slower than /predict.
+    """
     start = time.perf_counter()
     content_bytes, safe_filename = await _read_and_validate(request, file)
-    verdict = await service.predict(content_bytes, safe_filename)
-    heatmap = await explainer.explain(content_bytes, safe_filename)
+    verdict = await service.predict(
+        content_bytes, safe_filename
+    )  # same path as /predict
+    heatmap = await explainer.explain(
+        content_bytes, safe_filename
+    )  # always drawn fresh
 
     result = {
         **verdict.model_dump(),
@@ -231,24 +265,27 @@ async def explain_image(
 
 
 # ── Shared validation helper ──────────────────────────────────────────────────
-
-
 async def _read_and_validate(
     request: Request,
     file: UploadFile,
 ) -> tuple[bytes, str]:
     """
-    Single validation gate for all image endpoints.
-    1. Content-length size guard
-    2. Read bytes
-    3. Real MIME type check (python-magic on actual bytes)
-    4. Minimum pixel dimension check
-    5. Filename sanitization
+    Single validation gate for every image endpoint.
+    1. Reads at most MAX_UPLOAD_SIZE_MB + 1 bytes: a huge upload is rejected (413) without loading it all
+    2. Checks the real file type from its bytes (python magic) because names and headers can mislead
+    3. Rejects images smaller than MIN_IMAGE_DIMENSION in either width or height, because they are too small to judge reliably
+    4. Strips any path from the filename, so names like "../../x.png" are harmless. Returns a sanitized name
+
+    Returns:
+        tuple[bytes, str]: The image bytes and a safe sanitized filename.
+
+    Raises:
+        HTTPException: 413 if the file is too large
+        InvalidImageFormatError: if the file is not a JPEG or PNG, or is too small (answered with 400)
     """
     max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
-    content_bytes = await file.read(
-        max_bytes + 1
-    )  # never read more than the limit allows
+    # never read more than the limit allows
+    content_bytes = await file.read(max_bytes + 1)
     if len(content_bytes) > max_bytes:
         raise HTTPException(
             status_code=413,

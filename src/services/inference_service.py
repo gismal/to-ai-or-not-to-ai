@@ -1,3 +1,9 @@
+"""
+Organizes the inference pipeline: cache -> ONNX -> classify -> cache
+Wraps the ONNX engine with the cache, the five-zone verdict, the familiarity check and metrics.
+For more details, see docs/ENGINEERING-DECISIONS.md#the-inference-pipeline-design
+"""
+
 import asyncio
 import io
 import time
@@ -13,7 +19,7 @@ from src.services.cache_service import CacheService
 
 class InferenceService:
     """
-    Orchastrates rpediciton for a single image
+    Prediction process for a single image.
     """
 
     def __init__(
@@ -29,14 +35,15 @@ class InferenceService:
         Initializes the inference service with its dependencies
 
         Args:
-            - predictor (ONNXPredictor): The loaded ONNX runtime engine
-            - threshold (float): The base confidence score to flag an image as AI
-            - cache (CacheService): cache service to get the images from the redis cache
-            - gray_area_margin (float): The margin below the threshold to classify as UNCERTAIN
-            - familiarity (FamiliarityCheck | None): Measures how far an image is from
-            the training data. None means the check is off.
-            - enforce_familiarity (bool): If True, unfamiliar images lose their definite
-            verdict. If False (shadow mode), they're only counted in the metrics.
+            predictor: The loaded ONNX engine.
+            cache: Prediction cache, or None to run without Redis.
+            threshold: P(AI) at or above which the verdict is AI_GENERATED (0.75 on Render).
+            gray_area_margin: How far below the threshold the uncertain zone reaches;
+                at or below threshold - margin the verdict is REAL (0.40 on Render).
+            familiarity: Measures how far an image is from
+                the training data. None means the check is off.
+            enforce_familiarity: If True, unfamiliar images lose their definite
+                verdict. If False (shadow mode), they're only counted in the metrics.
         """
         self.predictor = predictor
         self.threshold = threshold
@@ -48,30 +55,24 @@ class InferenceService:
 
     def _decide_class(self, confidence: float) -> PredictionLabel:
         """
-        Maps a confidence score. There are five labels:
+        Turns P(AI) into one of five verdicts, so a score near a line never becomes a confident answer.
+        Why five: docs/ENGINEERING-DECISIONS.md#five-verdicts-instead-of-two
 
-                The confidence score represents probability of AI_GENERATED (class 0).
-        Zones:
-          [0.00 - lower_bound]          → REAL
-          [lower_bound - lower_bound+⅓] → UNCERTAIN_LEANING_REAL
-          [lower_bound+⅓ - threshold-⅓] → UNCERTAIN_NEUTRAL
-          [threshold-⅓  - threshold]    → UNCERTAIN_LEANING_AI
-          [threshold - 1.00]            → AI_GENERATED
-
-        Args:
-            - confidence (float): The prediction score from the ONNX model
-
-        Returns:
-            - PredictionLabel: Classification outcome
+        Zones (⅓ = gray_area_margin / 3; the edges count as definite):
+          [0.00, lower_bound]           → REAL
+          (lower_bound, lower_bound+⅓]  → UNCERTAIN_LEANING_REAL
+          (lower_bound+⅓, threshold-⅓)  → UNCERTAIN_NEUTRAL
+          [threshold-⅓, threshold)      → UNCERTAIN_LEANING_AI
+          [threshold, 1.00]             → AI_GENERATED
 
         """
-        # sharp bounds
+        # definite verdicts
         if confidence >= self.threshold:
             return PredictionLabel.AI_GENERATED
         if confidence <= self.lower_bound:
             return PredictionLabel.REAL
 
-        # analysis of uncertain area
+        # uncertain: which way does it lean? (three equal sub-zones)
         if confidence >= (self.threshold - self.one_third):
             return PredictionLabel.UNCERTAIN_LEANING_AI
         if confidence <= (self.lower_bound + self.one_third):
@@ -86,16 +87,18 @@ class InferenceService:
     ) -> PredictionResponse:
         """
         Full prediction pipeline: cache -> ONNX -> classify -> cache
+        If cache hits, the ONNX and classify steps are skipped. Also skips the metrics' familiarity count (unique images only)
+        If cache misses, the result is stored in cache for future requests.
 
         Args:
-            - content_bytes: Raw, validated image bytes
-            - filename: safe sanitized filename
+            content_bytes: Raw, validated image bytes
+            filename: safe sanitized filename
 
         Returns:
-            Response dict matching PredictionResponse schema
+            PredictionResponse: The verdict as a PredictionResponse
 
         Raises:
-            - ModelInferenceError: If ONNX runtime fails
+            ModelInferenceError: If ONNX runtime fails
         """
         start = time.time()
 
@@ -105,6 +108,8 @@ class InferenceService:
             cached = await self.cache.get(content_bytes)
 
         if cached:
+            # The cached entry holds the first upload's name and timing: replace them with this request's.
+            # Storytime: docs/ENGINEERING-DECISIONS.md#the-cache-that-never-cached-my-favourite-one
             CACHE_COUNTER.labels(result="hit").inc()
             elapsed_ms = round((time.time() - start) * 1000, 2)
             return PredictionResponse(
@@ -121,18 +126,21 @@ class InferenceService:
         inference_start = time.time()
 
         file_stream = io.BytesIO(content_bytes)
+        # ONNX is CPU work: run it in a thread so the event loop keeps serving other requests
         result = await asyncio.to_thread(self.predictor.predict, file_stream, filename)
-
         INFERENCE_HISTOGRAM.observe(time.time() - inference_start)
 
         if result.status == InferenceStatus.FAILED:
             raise ModelInferenceError(str(result.error))
 
         # -- 3. Classify ------------------------
+        # numpy float → plain float for JSON and Pydantic
         safe_confidence = float(result.confidence)
 
         prediction = self._decide_class(safe_confidence)
 
+        # Familiarity: always measured and counted; only changes the verdict when enforced.
+        # Shadow mode by default: docs/ENGINEERING-DECISIONS.md#a-familiarity-check-that-ships-switched-off
         familiar = None
         features = getattr(result, "features", None)
         if self.familiarity is not None and features is not None:
@@ -147,6 +155,7 @@ class InferenceService:
                         prediction = PredictionLabel.UNCERTAIN_LEANING_AI
                     elif prediction == PredictionLabel.REAL:
                         prediction = PredictionLabel.UNCERTAIN_LEANING_REAL
+
         # -- 4. Build response --------------------
         response = {
             "filename": filename,
