@@ -317,3 +317,32 @@ def test_explain_logs_the_prediction(client, auth_headers, monkeypatch):
     assert len(logged) == 1
     assert logged[0]["predicted_label"] == "REAL"
     assert logged[0]["confidence"] == 0.99
+
+
+def test_health_stays_up_when_redis_is_down(client):
+    """Redis is optional: without it the app still answers, so /health is 200 and says so."""
+    client.app.state.arq_pool.ping.side_effect = ConnectionError("redis down")
+    r = client.get("/health")
+    assert r.status_code == 200
+    assert r.json()["status"] == "limited"
+    assert r.json()["checks"]["redis"] is False
+
+
+def test_health_is_503_without_a_model(client):
+    """No model means no verdicts: that's a real outage."""
+    client.app.state.inference_service = None
+    r = client.get("/health")
+    assert r.status_code == 503
+    assert r.json()["detail"]["checks"]["model"] is False
+
+
+def test_health_is_503_when_the_database_fails(client):
+    """The database is critical too: feedback and prediction logs depend on it."""
+    from sqlalchemy.exc import OperationalError
+
+    broken = AsyncMock()
+    broken.execute.side_effect = OperationalError("SELECT 1", {}, Exception("db down"))
+    client.app.dependency_overrides[get_db_session] = lambda: broken
+    r = client.get("/health")
+    assert r.status_code == 503
+    assert r.json()["detail"]["checks"]["database"] is False

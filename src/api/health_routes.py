@@ -2,6 +2,8 @@
 Health check on liveness and readiness: is the model loaded, and are the database and Redis reachable?
 """
 
+import asyncio
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -12,6 +14,22 @@ from src.infra.model_info import current_model_info
 from src.logger import logger
 
 health_router = APIRouter(tags=["System"])
+
+REDIS_TIMEOUT_S = 1.0
+
+
+async def _redis_reachable(request: Request) -> bool:
+    """True if the job queue's Redis answers a ping within a second."""
+    pool = getattr(request.app.state, "arq_pool", None)
+    if pool is None:
+        return False
+    try:
+        # a hanging Redis must not make /health hang too
+        await asyncio.wait_for(pool.ping(), timeout=REDIS_TIMEOUT_S)
+        return True
+    except Exception as e:
+        logger.warning(f"Redis health check failed: {e}")
+        return False
 
 
 @health_router.get(
@@ -50,23 +68,22 @@ async def health_check(
     except Exception as e:
         logger.error(f"Database failed: {e}", exc_info=True)
 
-    # the job queue's pool (not the cache), created at startup if Redis was reachable
-    redis_ok = (
-        hasattr(request.app.state, "arq_pool")
-        and request.app.state.arq_pool is not None
-    )
+    checks = {
+        "model": is_model_loaded,
+        "database": db_ok,
+        "redis": await _redis_reachable(request),
+    }
 
-    checks = {"model": is_model_loaded, "database": db_ok, "redis": redis_ok}
-
-    # any failed check raises 503 "degraded": Render and uptime monitors treat non-2xx (anything that isn't a success) as unhealthy
-    if not all(checks.values()):
+    # Only the model and the database are critical. Without Redis the app still answers,
+    # just without the cache and the job queue, so it stays 200 and reports it.
+    if not (checks["model"] and checks["database"]):
         raise HTTPException(
             status_code=503,
             detail={"status": "degraded", "checks": checks},
         )
 
     return {
-        "status": "healthy",
+        "status": "healthy" if checks["redis"] else "limited",
         "checks": checks,
         "model": current_model_info(request).as_dict(),
     }
