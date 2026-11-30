@@ -1,6 +1,6 @@
 """
 Organizes the inference pipeline: cache -> ONNX -> classify -> cache
-Wraps the ONNX engine with the cache, the five-zone verdict, the familiarirt check and metrics.
+Wraps the ONNX engine with the cache, the five-zone verdict, the familiarity check and metrics.
 For more details, see docs/ENGINEERING-DECISIONS.md#the-inference-pipeline-design
 """
 
@@ -40,9 +40,9 @@ class InferenceService:
             threshold: P(AI) at or above which the verdict is AI_GENERATED (0.75 on Render).
             gray_area_margin: How far below the threshold the uncertain zone reaches;
                 at or below threshold - margin the verdict is REAL (0.40 on Render).
-            familiarity (FamiliarityCheck | None): Measures how far an image is from
+            familiarity: Measures how far an image is from
                 the training data. None means the check is off.
-            enforce_familiarity (bool): If True, unfamiliar images lose their definite
+            enforce_familiarity: If True, unfamiliar images lose their definite
                 verdict. If False (shadow mode), they're only counted in the metrics.
         """
         self.predictor = predictor
@@ -56,7 +56,6 @@ class InferenceService:
     def _decide_class(self, confidence: float) -> PredictionLabel:
         """
         Turns P(AI) into one of five verdicts, so a score near a line never becomes a confident answer.
-        There are five zones, designated by the threshold and lower_bound, with a gray area in between.
         Why five: docs/ENGINEERING-DECISIONS.md#five-verdicts-instead-of-two
 
         Zones (⅓ = gray_area_margin / 3; the edges count as definite):
@@ -66,7 +65,6 @@ class InferenceService:
           [threshold-⅓, threshold)      → UNCERTAIN_LEANING_AI
           [threshold, 1.00]             → AI_GENERATED
 
-        Even the UNCERTAIN zones has 3  sub-zones for a more granular analysis of the model's confidence.
         """
         # definite verdicts
         if confidence >= self.threshold:
@@ -74,7 +72,7 @@ class InferenceService:
         if confidence <= self.lower_bound:
             return PredictionLabel.REAL
 
-        # uncertain: which way does it lean? The gray area is divided into three sub-zones, each ⅓ of the gray area width.
+        # uncertain: which way does it lean? (three equal sub-zones)
         if confidence >= (self.threshold - self.one_third):
             return PredictionLabel.UNCERTAIN_LEANING_AI
         if confidence <= (self.lower_bound + self.one_third):
@@ -97,7 +95,7 @@ class InferenceService:
             filename: safe sanitized filename
 
         Returns:
-            PredictionResponse: Response dict matching PredictionResponse schema
+            PredictionResponse: The verdict as a PredictionResponse
 
         Raises:
             ModelInferenceError: If ONNX runtime fails
@@ -136,9 +134,8 @@ class InferenceService:
             raise ModelInferenceError(str(result.error))
 
         # -- 3. Classify ------------------------
-        safe_confidence = float(
-            result.confidence
-        )  # numpy float → plain float for JSON and Pydantic
+        # numpy float → plain float for JSON and Pydantic
+        safe_confidence = float(result.confidence)
 
         prediction = self._decide_class(safe_confidence)
 
@@ -158,6 +155,7 @@ class InferenceService:
                         prediction = PredictionLabel.UNCERTAIN_LEANING_AI
                     elif prediction == PredictionLabel.REAL:
                         prediction = PredictionLabel.UNCERTAIN_LEANING_REAL
+
         # -- 4. Build response --------------------
         response = {
             "filename": filename,
