@@ -44,12 +44,12 @@ async def health_check(
 ):
     """
     Checks three things:
-    1. Model: the ONNX predictor loaded at startup.
-    2. Database: a `SELECT 1` succeeds.
-    3. Redis: the job queue's connection was created at startup.
+    1. Model: the ONNX predictor loaded at startup. Critical
+    2. Database: a `SELECT 1` succeeds. That's critical too
+    3. Redis: the job queue answer a ping within a second. Optional: reported, never fails the check.
 
     Returns:
-        {"status": "healthy", "checks": {...}, "model": {version, trained_at}}
+        {"status": "healthy" or "limited" (Redis down), "checks": {...}, "model": {version, trained_at}}
 
     Raises:
         HTTPException: 503 with {"status": "degraded", "checks": {...}}, so you can see which part failed.
