@@ -88,7 +88,7 @@ class RetrainService:
 
     async def check_drift_and_trigger(self, lookback_days: int = 7) -> DriftReport:
         """
-        Measure the recent error rate and queue retraining if it is too high.
+        Check's the users' error rate on the current model and if it is too high, queues a retrain
 
         Args:
             lookback_days: How many days of feedback to consider at most.
