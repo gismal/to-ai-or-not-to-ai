@@ -126,7 +126,7 @@ class InferenceService:
         inference_start = time.time()
 
         file_stream = io.BytesIO(content_bytes)
-        # ONNX is CPU work: run it in a thread so the event loop keeps serving other requests
+        # ONNX is CPU work. Run it in a thread so one slow image doesn't make everyone else wait.
         result = await asyncio.to_thread(self.predictor.predict, file_stream, filename)
         INFERENCE_HISTOGRAM.observe(time.time() - inference_start)
 

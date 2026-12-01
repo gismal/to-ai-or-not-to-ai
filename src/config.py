@@ -1,3 +1,7 @@
+"""
+Every setting comes from environment variables (.env locally, the Render dashboard in production).
+"""
+
 import os
 
 from pydantic import SecretStr, model_validator
@@ -5,22 +9,29 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    # Auth
+    # Authentication
     API_KEY: SecretStr
     DEMO_API_KEY: str = "demo-public"
 
-    # Demo limit
+    # Demo limit per IP for demo key
     DEMO_RATE_LIMIT_PER_MIN: int = 30
-    DRIFT_MIN_SAMPLES: int = 30
+
+    # Per IP on /predict endpoint only
     PREDICT_RATE_LIMIT: str = "5/seconds"
 
-    # Model
+    # The verdict lines: AI at ≥ 0.75, real at ≤ 0.40 (threshold − margin); in between is uncertain.
+    # Kept wide on purpose: docs/ENGINEERING-DECISIONS.md#keeping-the-uncertain-zone-even-when-the-numbers-said-to-drop-it
     MODEL_THRESHOLD: float = 0.75
     GRAY_AREA_MARGIN: float = 0.35
+
+    # Drift settings
     DRIFT_THRESHOLD: float = 0.15
+    DRIFT_MIN_SAMPLES: int = 30
+
+    # False: It's in shadow mode
     FAMILIARITY_ENFORCE: bool = False
 
-    # upload limits
+    # Upload limits
     MAX_UPLOAD_SIZE_MB: int = 10
     MAX_BATCH_SIZE: int = 10
     MIN_IMAGE_DIMENSION: int = 32
@@ -33,10 +44,13 @@ class Settings(BaseSettings):
     # Infrastructure
     DATABASE_URL: str
     REDIS_URL: str = "none"
+
+    # True: logs also go to logs/app.log, and every SQL query is printed (local debugging only).
     DEBUG: bool = False
 
     # Security
     GRAFANA_PASSWORD: SecretStr = SecretStr("admin")
+    # Render sets this to the site's own address
     ALLOWED_ORIGINS: list[str] = [
         "http://localhost:8000",
         "http://localhost:3000",
@@ -51,6 +65,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_thresholds(self) -> "Settings":
+        """
+        Refuses a margin as large as the threshold: the REAL zone (≤ threshold - margin) would be empty.
+        """
+
         if self.GRAY_AREA_MARGIN >= self.MODEL_THRESHOLD:
             raise ValueError(
                 f"GRAY_AREA_MARGIN ({self.GRAY_AREA_MARGIN}) must be "
