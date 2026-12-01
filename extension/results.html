@@ -73,7 +73,8 @@
         }
 
         #view-loading,
-        #view-error {
+        #view-error,
+        #view-access {
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -85,27 +86,65 @@
         }
 
         #view-error,
+        #view-access,
         #view-result {
             display: none
         }
 
-        .hourglass {
-            font-size: 32px;
-            animation: pulse 2s infinite ease-in-out
+        /* The scribe: the playground's quill, writing while the model thinks */
+        .scribe {
+            position: relative;
+            width: 100%;
+            max-width: 440px;
+            height: 150px;
+            --quill-fill: #3a372f
         }
 
-        @keyframes pulse {
+        .scribe-line {
+            position: absolute;
+            top: 54px;
+            width: 0;
+            overflow: hidden;
+            white-space: nowrap;
+            font: italic 18px/24px var(--serif);
+            color: var(--text)
+        }
 
-            0%,
-            100% {
-                transform: scale(1);
-                opacity: .5
-            }
+        .scribe-ink {
+            position: absolute;
+            left: 12px;
+            bottom: 8px;
+            width: 28px;
+            height: 26px
+        }
 
-            50% {
-                transform: scale(1.1);
-                opacity: 1
-            }
+        .quill {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 40px;
+            height: 40px;
+            color: var(--text);
+            transform-origin: 3px 37px;
+            pointer-events: none
+        }
+
+        .scribe.still .scribe-line {
+            position: static;
+            width: auto;
+            padding-top: 54px;
+            text-align: center;
+            white-space: normal
+        }
+
+        .scribe.still .quill {
+            display: none
+        }
+
+        .load-note {
+            font-size: 10px;
+            color: var(--muted);
+            max-width: 320px
         }
 
         .status-text {
@@ -120,6 +159,25 @@
             border: 1px solid rgba(192, 57, 43, .25);
             border-radius: 6px;
             padding: 12px 16px
+        }
+
+        .access-msg {
+            font: italic 15px var(--serif);
+            color: var(--text)
+        }
+
+        .access-why {
+            font-size: 11px;
+            color: var(--muted);
+            max-width: 320px
+        }
+
+        .access-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            width: 100%;
+            max-width: 280px
         }
 
         @keyframes curtain {
@@ -180,6 +238,17 @@
             font: italic 15px var(--serif);
             color: var(--muted);
             margin-bottom: 18px
+        }
+
+        .notes {
+            max-width: 360px;
+            margin: -8px auto 16px
+        }
+
+        .note {
+            font: italic 12px/1.5 var(--serif);
+            color: var(--muted);
+            margin-bottom: 4px
         }
 
         .rule-line {
@@ -427,13 +496,24 @@
     <div class="topbar"><span class="wordmark">To AI or Not to AI</span><span class="mode-tag" id="modeTag"></span></div>
 
     <div id="view-loading" role="status" aria-live="polite">
-        <div class="hourglass" aria-hidden="true">⌛</div>
-        <div class="status-text" id="loadingText">The plot thickens...</div>
+        <div class="scribe" id="scribe" aria-hidden="true"></div>
+        <div class="load-note" id="loadingText">Reading the image…</div>
     </div>
 
     <div id="view-error" role="alert">
         <div class="err-msg" id="errMsg">A tragedy of errors occurred.</div>
         <button class="btn-close" id="btnCloseErr">Close</button>
+    </div>
+
+    <div id="view-access" role="dialog" aria-labelledby="accessTitle">
+        <div class="status-text" id="accessTitle">Permission to enter?</div>
+        <p class="access-msg" id="accessMsg">This image is on another site.</p>
+        <p class="access-why">To read it, the extension needs your permission. It only fetches the images you choose to check.</p>
+        <div class="access-actions">
+            <button class="btn-primary" id="btnAllowOne">Only images from this site</button>
+            <button class="btn-primary" id="btnAllowAll">All sites</button>
+            <button class="btn-close" id="btnCancelAccess">Cancel</button>
+        </div>
     </div>
 
     <div id="view-result">
@@ -442,6 +522,10 @@
             <div class="verdict" id="verdict"></div>
             <div class="heraldry" id="heraldry"></div>
             <div class="sub" id="verdictSub"></div>
+            <div class="notes">
+                <div class="note">A probability, not proof. Weigh it alongside other evidence.</div>
+                <div class="note">Built for photographs: screenshots, drawings and edited photos are outside what it can judge.</div>
+            </div>
             <div class="rule-line" aria-hidden="true">─ ─ ─ ─ ─ ─ ─ ─ ─ ─</div>
             <div class="meta" id="meta"></div>
             <div class="rule-line" aria-hidden="true">─ ─ ─ ─ ─ ─ ─ ─ ─ ─</div>
@@ -466,6 +550,8 @@
     </div>
 
     <script src="config.js"></script>
+    <script src="access.js"></script>
+    <script src="scribe.js"></script>
     <script src="results.js"></script>
 </body>
 
