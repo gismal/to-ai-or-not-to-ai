@@ -8,7 +8,11 @@ from src.logger import logger
 
 def generate_phash(image_bytes: bytes) -> str | None:
     """
-    Produces Perceptual Hash for the image. phash for better image understanding
+    Perceptual hash of an image: re-saved or recompressed copies get the same hash,
+    which is what the cache keys on.
+
+    Returns:
+        The hash as a hex string, or None if the image can't be decoded.
     """
     try:
         image = Image.open(io.BytesIO(image_bytes)).convert("RGB")

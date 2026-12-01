@@ -1,10 +1,8 @@
 """
-Limits the request rate  per-IP rate for the public demo key
+Per-IP limits for the public demo key only.
 
-Real keys are untouched here. The global slowapi limits apply to everyone.
-Counts live in Redis when it is available and fall back to process memory, so a Redis
-outage never switches the demo limit off.
-
+Real keys aren't counted here; slowapi's per-route limits (only /predict for now) apply to every key.
+Counts live in Redis, with process memory as the fallback, so a Redis outage never switches the demo limit off.
 """
 
 import time
@@ -19,21 +17,14 @@ _memory: dict[str, int] = {}
 
 
 def _incr_memo(key: str) -> int:
-    """
-    Responsible for counting the request and cleaning stale entries if needed
-
-    Args:
-        key (str): request key to search in  memo and increment
-
-    Returns:
-        int: Updated request count
-    """
+    """Counts in process memory (the fallback when Redis is down). Returns the new count."""
     if len(_memory) > 10_000:
+        # Keys end with the window number. Past 10k entries, drop every past window,
+        # so the fallback can't slowly eat the server's memory.
         current = key.rsplit(":", 1)[1]
         for stale in [k for k in _memory if k.rsplit(":", 1)[1] != current]:
             # deletes the old requests
             del _memory[stale]
-    # increases the memory counter
     _memory[key] = _memory.get(key, 0) + 1
 
     return _memory[key]
@@ -56,6 +47,7 @@ async def _increment(request: Request, key: str, window: int) -> int:
     client = getattr(request.app.state, "cache_client", None)
     if client is not None:
         try:
+            # One round trip: count it, and let the key expire just after its window ends.
             pipe = client.pipeline()
             pipe.incr(key)
             pipe.expire(key, window + 1)
@@ -72,21 +64,23 @@ def demo_limit(scope: str, limit: int | None = None, window: int = 60):
     FastAPI dependency that rate limits requests per IP for the demo key
 
     Args:
-            scope (str): Context identifier for the route (inference, feedback etc.)
-            limit (int|None): Max allowed request limit defined per window in config.py
-            window (int): Time window size in seconds
+        scope (str): Context identifier for the route (inference, feedback etc.)
+        limit (int|None): Max allowed request limit defined per window in config.py
+        window (int): Time window size in seconds
 
     Raises:
-        HTTPExceptipon: returns 429 status code if the rate limit is exceeded
+        HTTPException: returns 429 status code if the rate limit is exceeded
     """
 
     async def dependency(
         request: Request, api_key: str = Depends(verify_public_key)
     ) -> None:
         if not _matches(api_key, settings.DEMO_API_KEY):
-            return  # pass for real keys
+            return  # real keys aren't limited here
         capacity = limit if limit is not None else settings.DEMO_RATE_LIMIT_PER_MIN
         ip = request.client.host if request.client else "unknown"
+        # Fixed one-minute windows, keyed demo_rl:{scope}:{ip}:{window number}.
+        # Simple and cheap; the trade-off: a burst right at a window edge can get up to 2× through.
         count = await _increment(
             request, f"demo_rl:{scope}:{ip}:{int(time.time() // window)}", window
         )
