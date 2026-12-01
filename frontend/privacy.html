@@ -90,25 +90,31 @@
 <body>
     <main>
         <h1>Privacy</h1>
-        <div class="updated">Last updated October 2026</div>
+        <div class="updated">Last updated December 2026</div>
         <p class="lede">The short version: images are sent to a server to be analysed, a small log is kept, and nothing
             is sold or used for advertising.</p>
 
         <h2>What the extension sends</h2>
         <ul>
-            <li><strong>When you right-click an image</strong> and choose "Analyze with AI Detector", the extension
+            <li><strong>When you right-click an image</strong> and choose "Check with To AI or Not to AI", the extension
                 downloads that image, shrinks or converts it if needed, and uploads it to the server address in its
                 settings. By default this is my hosted demo.</li>
+            <li><strong>Site access is asked for, not assumed.</strong> The extension installs with access to its own
+                server only. When you check an image hosted on another site, it first asks your permission, for that
+                site or for all sites. Passive Badge Mode needs all-sites access. You can remove access at any time in
+                Chrome's extension settings.</li>
             <li><strong>Passive Badge Mode is off by default.</strong> If you turn it on, the extension uploads images
                 of 150 pixels or more from pages you visit (up to six per page) so it can badge them. Turn it off at any
                 time in the popup.</li>
             <li>The file name sent with an image is taken from the image address, so it can contain words from the
                 original page.</li>
+            <li><strong>"Open full analysis"</strong> opens the web playground with the image's address in the link,
+                and the playground analyses that image again.</li>
         </ul>
 
         <h2>What the server keeps</h2>
         <ul>
-            <li><strong>A prediction log:</strong> file name, verdict, confidence score, processing time and timestamp.
+            <li><strong>A prediction log:</strong> file name, verdict, confidence score, processing time, a source label and a timestamp.
                 The image itself is not saved.</li>
             <li><strong>A short-lived cache:</strong> a perceptual hash (a compact fingerprint) of the image with its
                 result, so identical images are not analysed twice.</li>
@@ -123,6 +129,8 @@
         <ul>
             <li>The extension stores its settings (server address, access key, mode, passive toggle) with Chrome's sync
                 storage, which Chrome may sync across devices where you are signed in.</li>
+            <li>While a result window is open, its result (image address, verdict, heatmap) is held in Chrome's session
+                storage. It is cleared when the window closes or Chrome quits.</li>
             <li>The web playground keeps your access key, a theme preference and an "intro seen" flag in your browser's
                 local storage.</li>
         </ul>

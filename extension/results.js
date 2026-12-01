@@ -46,13 +46,22 @@ $('btnAllowOne').addEventListener('click', () => allowAndRun(requestSite(pending
 window.addEventListener('pagehide', () => chrome.storage.session.remove(KEY));
 
 /* ── Loading ── */
+const WAKING_AFTER_S = 8;      // a wait this long means the free server was asleep
+let scribe = null;             // the quill, while it writes
+let woke = false;              // whether the quill has switched to the cold-start lines
+
 function updateWaiting() {
   if (!waiting || settled) return;
   const secs = Math.floor((Date.now() - waiting.startedAt) / 1000);
-  const base = waiting.mode === 'explain' ? 'The plot thickens...' : 'Consulting the muse...';
-  $('loadingText').textContent = secs < 8
-    ? base
-    : `Waking the server. Free hosting sleeps, so this can take up to a minute. (${secs}s)`;
+  if (secs < WAKING_AFTER_S) return;
+  if (!woke) { woke = true; scribe?.use(WAKING_LINES); }
+  $('loadingText').textContent =
+    `The server naps when idle, so the first check can take up to a minute. Later verdicts come quickly. (${secs}s)`;
+}
+
+function stopScribe() {
+  scribe?.stop();
+  scribe = null;
 }
 const ticker = setInterval(updateWaiting, 1000);
 
@@ -66,7 +75,7 @@ function handle(rec) {
   if (rec.status === 'needs-access') { showAccess(rec); return; }
   if (rec.status === 'loading') {
     waiting = rec;
-    showLoading();
+    showLoading(rec.mode);
     updateWaiting();
     // The clock only starts once the analysis does, not while you decide on access.
     timeoutTimer ??= setTimeout(() => showError('The analysis timed out. The server may be unavailable.'), 100000);
@@ -95,9 +104,11 @@ function showAccess(rec) {
   $('view-access').style.display = 'flex';
 }
 
-function showLoading() {
+// The quill starts only once the loading view is visible: it measures the box to centre each line.
+function showLoading(mode) {
   $('view-access').style.display = 'none';
   $('view-loading').style.display = 'flex';
+  scribe ??= startScribe($('scribe'), mode === 'explain' ? 'The plot thickens…' : 'Consulting the muse…');
 }
 
 // `request` is the permission prompt, already opened by the click that called this.
@@ -106,13 +117,13 @@ async function allowAndRun(request) {
     showError('Access was not allowed, so the image could not be read.');
     return;
   }
-  showLoading();
+  showLoading(pending.mode);
   chrome.runtime.sendMessage({ type: 'aon-run', id });
 }
 
 function showError(message) {
   if (settled) return;
-  settled = true; clearInterval(ticker); clearTimeout(timeoutTimer);
+  settled = true; clearInterval(ticker); clearTimeout(timeoutTimer); stopScribe();
   $('view-loading').style.display = 'none';
   $('view-access').style.display = 'none';
   $('view-error').style.display = 'flex';
@@ -121,7 +132,7 @@ function showError(message) {
 
 /* ── Result ── */
 function showResult({ imageUrl, filename, result, apiUrl, mode }) {
-  settled = true; clearInterval(ticker); clearTimeout(timeoutTimer);
+  settled = true; clearInterval(ticker); clearTimeout(timeoutTimer); stopScribe();
   $('view-loading').style.display = 'none';
   $('view-result').style.display = 'block';
 
@@ -132,12 +143,12 @@ function showResult({ imageUrl, filename, result, apiUrl, mode }) {
   verdict.textContent = LABELS[pred] || pred;
   verdict.className = `verdict ${cls(pred)}`;
   $('heraldry').textContent = (HERALDRY[pred] || 'Or') +
-    (definite(pred) ? ` · ${(certainty(pred, confidence) * 100).toFixed(1)}%` : '');
+    (definite(pred) ? ` · ${(certainty(pred, confidence) * 100).toFixed(1)}% by the model's reckoning` : '');
   $('verdictSub').textContent = SUBS[pred] || '';
 
   const meta = $('meta');
   meta.textContent = '';
-  const parts = [filename || 'image.jpg', null, `${ms} ms`];
+  const parts = [filename || 'image.jpg', null, `${Math.round(ms)} ms`];
   if (cached) parts.push(null, 'Previously, in the Globe...');
   parts[1] = mode === 'explain' ? 'The Mousetrap' : 'Fast';
   const nodes = [el('span', '', parts[0]), el('span', 'serif', parts[1]), el('span', '', parts[2])];
