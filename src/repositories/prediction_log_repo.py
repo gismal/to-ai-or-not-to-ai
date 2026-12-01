@@ -1,3 +1,5 @@
+"""Stores one row per prediction: the history the drift check and the review queue read from."""
+
 from abc import ABC, abstractmethod
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -10,6 +12,8 @@ from src.logger import logger
 
 
 class AbstractPredictionLogRepository(ABC):
+    """Writes prediction logs. Doesn't commit: the caller owns the transaction."""
+
     @abstractmethod
     async def create_log(
         self,
@@ -34,9 +38,7 @@ class PredictionLogRepository(AbstractPredictionLogRepository):
         processing_time_ms: float,
         client_source: str = "API_v1",
     ) -> PredictionLog:
-        """
-        Inserts one prediction record
-        """
+        """Adds one prediction log row to the session and returns it."""
         log = PredictionLog(
             filename=filename,
             confidence=confidence,
@@ -47,7 +49,9 @@ class PredictionLogRepository(AbstractPredictionLogRepository):
 
         try:
             self.session.add(log)
+            # send the INSERT now (the caller commits)
             await self.session.flush()
+            # reload id/created_at from the database (unused by the caller: see NOTES)
             await self.session.refresh(log)
             logger.info(f"Prediction logged: {filename} -> {predicted_label.value}")
             return log
