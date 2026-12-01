@@ -68,13 +68,13 @@ async def test_soft_delete(feedback_repo, mock_feedback_data):
     deleted = await feedback_repo.soft_delete(item.id)
 
     assert deleted is True
-    # now, soft deleted items should be listed in get_recent_errors
-    errors = await feedback_repo.get_recent_errors()
+    # now, soft deleted items should be listed in list_recent
+    errors = await feedback_repo.list_recent()
     assert all(e.id != item.id for e in errors)
 
 
 @pytest.mark.asyncio
-async def test_get_recent_errors_pagination(feedback_repo, mock_feedback_data):
+async def test_list_recent_pagination(feedback_repo, mock_feedback_data):
     for i in range(3):
         await feedback_repo.create_feedback(
             filename=f"{i}_{mock_feedback_data.filename}",
@@ -87,8 +87,8 @@ async def test_get_recent_errors_pagination(feedback_repo, mock_feedback_data):
             client_source=mock_feedback_data.client_source,
         )
 
-    page_1 = await feedback_repo.get_recent_errors(limit=2, offset=0)
-    page_2 = await feedback_repo.get_recent_errors(limit=2, offset=2)
+    page_1 = await feedback_repo.list_recent(limit=2, offset=0)
+    page_2 = await feedback_repo.list_recent(limit=2, offset=2)
 
     assert len(page_1) == 2
     assert len(page_2) == 1
