@@ -1,3 +1,8 @@
+"""
+Stores user votes. Every vote is kept (soft-deleted, never erased):
+docs/ENGINEERING-DECISIONS.md#every-vote-is-kept
+"""
+
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 
@@ -11,11 +16,8 @@ from src.infra.models.feedback_item import FeedbackItem
 from src.logger import logger
 
 
-# Dependency Inversion
 class AbstractFeedbackRepository(ABC):
-    """
-    Creates abstract interface to ensure loose coupling in case future changes
-    """
+    """The interface FeedbackService relies on, so tests can swap in a fake and storage can change without touching the service."""
 
     @abstractmethod
     async def get_feedback_by_filename(self, filename: str) -> FeedbackItem | None:
@@ -31,7 +33,7 @@ class AbstractFeedbackRepository(ABC):
         error_type: ErrorType,
         client_source: str = "API_v1",
     ) -> FeedbackItem:
-        pass
+        """Stores one vote and returns the saved row."""
 
     @abstractmethod
     async def get_recent_errors(
@@ -46,6 +48,7 @@ class AbstractFeedbackRepository(ABC):
 
 class FeedbackRepository(AbstractFeedbackRepository):
     def __init__(self, session: AsyncSession):
+        """The PostgreSQL implementation, using the request's database session."""
         self.session = session
 
     async def create_feedback(
@@ -66,7 +69,8 @@ class FeedbackRepository(AbstractFeedbackRepository):
             client_source=client_source,
         )
 
-        # Transaction managment and error handling
+        # flush + refresh: get the database-assigned id back without committing.
+        # The commit happens once, at the end of the request (see get_db_session).
         try:
             self.session.add(db_item)
             await self.session.flush()
@@ -83,11 +87,8 @@ class FeedbackRepository(AbstractFeedbackRepository):
     async def get_recent_errors(
         self, limit: int = 100, offset: int = 0
     ) -> Sequence[FeedbackItem]:
-        """
-        Pagination and Reading method
-        """
+        """Newest votes first, skipping deleted ones; limit/offset for paging."""
         try:
-            # brings only the non-deleted items
             stmt = (
                 select(FeedbackItem)
                 .where(FeedbackItem.is_deleted.is_(False))
@@ -102,10 +103,7 @@ class FeedbackRepository(AbstractFeedbackRepository):
             raise DatabaseError("Failed to fetch recent errors.")
 
     async def soft_delete(self, record_id: int) -> bool:
-        """
-        Method for soft deleting.
-        """
-
+        """Marks a vote as deleted instead of erasing it, so the history behind drift checks stays intact."""
         try:
             stmt = select(FeedbackItem).where(FeedbackItem.id == record_id)
             result = await self.session.execute(stmt)
@@ -123,9 +121,7 @@ class FeedbackRepository(AbstractFeedbackRepository):
             raise DatabaseError("Soft delete fails")
 
     async def get_feedback_by_filename(self, filename: str) -> FeedbackItem | None:
-        """
-        Gets the feedback by the filename
-        """
+        """The latest vote for this filename, or None."""
         try:
             result = await self.session.execute(
                 select(FeedbackItem)

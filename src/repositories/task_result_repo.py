@@ -1,5 +1,5 @@
 """
-Creates and updates task result records
+One row per background job: RUNNING when it starts, then SUCCESS or FAILED when it ends.
 """
 
 from datetime import UTC, datetime
@@ -14,13 +14,18 @@ from src.logger import logger
 
 
 class TaskResultRepository:
+    """
+    Creates and tracks the ARQ tasks.
+    """
+
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
     async def create(self, task_name: str) -> TaskResult:
+        """Records a new job as RUNNING and returns the row."""
         record = TaskResult(task_name=task_name, status=TaskStatus.RUNNING)
         try:
-            # emtpy object that will be added is created. status is RUNNING
+            # Commit right away, so the RUNNING row is visible while training runs (up to an hour).
             self.session.add(record)
             await self.session.flush()
             await self.session.refresh(record)
@@ -30,7 +35,7 @@ class TaskResultRepository:
         except SQLAlchemyError as e:
             await self.session.rollback()
             logger.error(f"Failed to create task result: {e}", exc_info=True)
-            raise DatabaseError
+            raise DatabaseError("Could not record the task.")
 
     async def mark_success(self, record_id: int) -> None:
         """Updates the record to SUCCESS with a completion timestamp"""
@@ -45,6 +50,10 @@ class TaskResultRepository:
     async def _update(
         self, record_id: int, status: TaskStatus, error: str | None
     ) -> None:
+        """
+        Sets the final status, the completion time and the error (if any).
+        A missing row is only logged, not raised: the job itself is already over.
+        """
         try:
             result = await self.session.execute(
                 select(TaskResult).where(TaskResult.id == record_id)
@@ -55,6 +64,7 @@ class TaskResultRepository:
                 logger.warning(f"TaskResult {record_id} not found for update")
                 return
             record.status = status  # type: ignore
+            # The column stores UTC without a time zone, so drop the tzinfo before saving.
             record.completed_at = datetime.now(UTC).replace(tzinfo=None)  # type: ignore
             record.error = error  # type: ignore
             await self.session.commit()

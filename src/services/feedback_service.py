@@ -1,3 +1,8 @@
+"""
+Turns a user's vote into error type and stores
+Voting is purely optional, so the votes show how happy the voters are, not how accurate the model is.
+"""
+
 from src.core.enums import ErrorType, FeedbackLabel, PredictionLabel
 from src.logger import logger
 from src.repositories.feedback_repo import FeedbackRepository
@@ -5,10 +10,18 @@ from src.schemas.feedback import FeedbackCreateRequest
 
 
 class FeedbackService:
+    """
+    Saves user votes, each tagged with what kind of mistake (if any) it reports
+    """
+
     def __init__(self, repo: FeedbackRepository) -> None:
         self.repo = repo
 
     async def register_feedback(self, payload: FeedbackCreateRequest) -> None:
+        """
+        Classifies the vote and saves it.If saving fails, it logs and re-raises,
+        so the API answers 500 instead of pretending the vote was saved.
+        """
         try:
             error_type = classify_error(
                 model_prediction=payload.model_prediction,
@@ -33,10 +46,11 @@ def classify_error(
     """
     Compares the model prediction to user correction
 
+    UNKNOWN: a "not sure" vote; it never counts toward drift
+    CORRECT: model and user agree
+    UNCERTAIN_FAIL: model was uncertain, user had a clear answer
     FALSE_POSITIVE: model said AI, user says human made
     FALSE_NEGATIVE: model said REAL, user says AI generated
-    UNCERTAIN_FAIL: model was uncertain, user had a clear answer
-    CORRECT: model and user agree
     """
     if user_correction == FeedbackLabel.UNKNOWN:
         return ErrorType.UNKNOWN
@@ -56,4 +70,5 @@ def classify_error(
     if pred == "REAL" and truth == "AI_GENERATED":
         return ErrorType.FALSE_NEGATIVE
 
+    # safety net: only reachable if a new label is ever added
     return ErrorType.UNCERTAIN_FAIL
