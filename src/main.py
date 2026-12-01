@@ -1,3 +1,7 @@
+"""
+The core of the application: startup wiring, routers, middleware, error handlers and static frontend
+"""
+
 import uuid
 from contextlib import asynccontextmanager
 
@@ -39,13 +43,16 @@ async def lifespan(app: FastAPI):
     """
     Startup:
       1. Model info: read the serving model's version from models/metadata.json
-      2. ARQ pool: job queue (Redis)
-      3. Cache client: pHash cache, keyed by model version (same Redis)
-      4. ONNX predictor + familiarity check
-      5. InferenceService (receives cache, not arq_pool)
-      6. ExplainabilityService
+      2. ARQ pool: Redis job queue and pHash cache, keyed by model version (same Redis)
+      3. ONNX predictor + familiarity check
+      4. InferenceService (receives cache, not arq_pool)
+      5. ExplainabilityService
+
     Shutdown:
-      - Close both Redis clients
+        Close both Redis clients
+
+    Redis is a nice-to-have: without it we lose the cache and the job queue, not the verdicts,
+    so the app starts anyway. The model is not: no model, no show, so startup stops right here.
     """
     logger.info("Starting up API, loading ONNX model")
     app.state.model_info = read_model_info()
@@ -58,10 +65,11 @@ async def lifespan(app: FastAPI):
         redis_url = settings.REDIS_URL
 
         if redis_url and redis_url != "none":
-            # -- Redis: job queue (db 0 ) -------------
+            # -- Redis: job queue -------------
             app.state.arq_pool = await create_pool(WorkerSettings.redis_settings)
 
-            # -- Redis: cache client (db 0) seperate from job queue --------------
+            # -- Redis: cache --------------
+            # a second Redis client for the cache, so cache calls don't share the job queue's connection
             app.state.cache_client = await create_cache_client()
             app.state.cache_service = CacheService(
                 redis_client=app.state.cache_client,
@@ -75,7 +83,7 @@ async def lifespan(app: FastAPI):
     except (
         redis.exceptions.ConnectionError,
         redis.exceptions.TimeoutError,
-    ) as redis_exc:  # todo: special exception for redis and migration
+    ) as redis_exc:
         logger.warning(f"Redis unavailable ({redis_exc}) - caching disabled")
         app.state.arq_pool = None
         app.state.cache_service = None
@@ -123,6 +131,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="To AI or Not to AI", version="1.0.0", lifespan=lifespan)
+
+# Routers: inference, health (public), feedback, admin (admin key only)
 app.include_router(inference_router)
 app.include_router(health_router)
 app.include_router(feedback_router)
@@ -131,11 +141,16 @@ app.include_router(admin_router)
 
 @app.get("/privacy", include_in_schema=False)
 async def privacy():
+    """The privacy policy page (linked from the extension's store listing)."""
     return FileResponse("frontend/privacy.html")
 
 
 @app.middleware("http")
 async def request_id_middleware(request: Request, call_next):
+    """
+    Every request gets an ID or keeps the caller's X-Request-ID. That will be added to every log line,
+    so one request can be traced end to end
+    """
     request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
     token = request_id_ctx.set(request_id)
     response = await call_next(request)
@@ -144,11 +159,14 @@ async def request_id_middleware(request: Request, call_next):
     return response
 
 
+# /metrics for Prometheus. Public for now: see NOTES
 Instrumentator().instrument(app).expose(app, include_in_schema=False)
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore
 
+# Only our own site may call the API from a browser; no cookies (allow_credentials=False),
+# and only the two methods the API uses.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.ALLOWED_ORIGINS,
@@ -158,6 +176,8 @@ app.add_middleware(
 )
 
 
+# Domain errors become clear status codes (400, 500); the global handler answers anything
+# unexpected with a generic message, so internals and stack traces never reach the client.
 @app.exception_handler(InvalidImageFormatError)
 async def invalid_image_handler(request: Request, exc: InvalidImageFormatError):
     """Handles unsupported file format errors globally"""
@@ -174,9 +194,9 @@ async def model_error_handler(request: Request, exc: ModelInferenceError):
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     """
-    Handles errors related to Pydantic and logs them user-friendly
+    Bad request data: 422 with the field errors
     """
-    logger.warning(f"Unvalid data entry: {exc.errors()} - Endpoint: {request.url.path}")
+    logger.warning(f"Invalid data entry: {exc.errors()} - Endpoint: {request.url.path}")
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content={
@@ -188,6 +208,9 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 @app.exception_handler(DatabaseError)
 async def database_error_handler(request: Request, exc: DatabaseError):
+    """
+    Database errors: 500 with a generic message
+    """
     logger.error(f"Database error: {exc} — Endpoint: {request.url.path}")
     return JSONResponse(
         status_code=500, content={"detail": "A database error occurred."}
@@ -197,15 +220,16 @@ async def database_error_handler(request: Request, exc: DatabaseError):
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     """
-    Handles all errors can occur unexpected and logs all of them
+    Anything unexpected: 500 with generic message; the details go to the log only
     """
     logger.error(f"Unexpected system error: {exc!s} - Endpoint: {request.url.path}")
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        content={"detail": "Unexpected error occured"},
+        content={"detail": "Unexpected error occurred"},
     )
 
 
+# The website's files (portrait, samples, og.png) under /static; the page itself is served at /.
 app.mount("/static", StaticFiles(directory="frontend"), name="static")
 
 
