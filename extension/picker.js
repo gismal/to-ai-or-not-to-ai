@@ -89,16 +89,28 @@
   }
 
   // The opening guess: on a listing page the main photo is nearly always the biggest one on screen.
+  // Candidates are every <img>, plus whatever a grid of points across the screen lands on, which
+  // is how CSS background photos (common on listing sites) get a chance too.
   function largestVisible() {
+    const candidates = [];
+    for (const img of document.images) {
+      const src = realSrc(img);
+      if (src) candidates.push({ el: img, src });
+    }
+    for (let gx = 1; gx <= 5; gx++) {
+      for (let gy = 1; gy <= 4; gy++) {
+        const hit = findAt((innerWidth * gx) / 6, (innerHeight * gy) / 5);
+        if (hit) candidates.push(hit);
+      }
+    }
     let best = null;
     let bestArea = 0;
-    for (const img of document.images) {
-      const r = img.getBoundingClientRect();
+    for (const c of candidates) {
+      const r = c.el.getBoundingClientRect();
       const w = Math.min(r.right, innerWidth) - Math.max(r.left, 0);
       const h = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
-      const src = realSrc(img);
-      if (w > 0 && h > 0 && w * h > bestArea && src && big(img)) {
-        best = { el: img, src };
+      if (w > 0 && h > 0 && w * h > bestArea && big(c.el)) {
+        best = c;
         bestArea = w * h;
       }
     }
