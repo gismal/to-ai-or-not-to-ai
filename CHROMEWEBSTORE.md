@@ -24,7 +24,7 @@ To AI or Not to AI
 
 **Summary** (comes from the manifest `description`, 132 characters max)
 ```
-Right-click any image to learn if it's AI or human. Honest answers only, even it is unsure.
+Camera or AI? One right-click, one honest verdict. No bluffing when it's unsure.
 ```
 
 **Description** (plain text; the store strips markdown)
@@ -51,7 +51,7 @@ The public demo server is built in, so it works straight after installing. The d
 GOOD TO KNOW
 • A probability, not proof. Weigh the verdict alongside other evidence.
 • Built for photographs. Screenshots, drawings, memes and heavily edited images are outside what it can judge.
-• It is a personal one-man portfolio project by one new grad, open source on GitHub.
+• It is a solo portfolio project by a new grad, open source on GitHub.
 
 PRIVACY
 Only the images you choose are sent for analysis (or, with Passive Badge Mode on, large images on the pages you visit). The image itself is not stored on the server. A short log keeps the file name, the verdict and its confidence. Nothing is sold or used for advertising. Full policy: https://to-ai-or-not-to-ai.onrender.com/privacy
