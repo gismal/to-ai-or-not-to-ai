@@ -1,9 +1,8 @@
 {
   "manifest_version": 3,
   "name": "To AI or Not to AI",
-  "version": "1.3.0",
-  "description": "Right-click any image to learn whether a human or a machine made it. It admits when it is unsure.",
-  "homepage_url": "https://to-ai-or-not-to-ai.onrender.com",
+  "version": "1.4.0",
+  "description": "Camera or AI? One right-click, one honest verdict. No bluffing when it's unsure.",  "homepage_url": "https://to-ai-or-not-to-ai.onrender.com",
   "minimum_chrome_version": "102",
   "permissions": [
     "contextMenus",
