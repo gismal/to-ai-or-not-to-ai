@@ -1,3 +1,7 @@
+"""
+The ARQ background worker: a nightly drift check, and retraining when drift is found.
+"""
+
 import asyncio
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, ClassVar
@@ -18,8 +22,13 @@ if TYPE_CHECKING:
 # -- Model Retraining --------------------------
 async def retrain_model(ctx: dict) -> dict:
     """
-    Runs the full training pipeline in an isolated subprocess.
-    Writes a TaskResult record for observability
+    Runs scripts/train.py in a subprocess (1 hour max) and records the outcome as a TaskResult.
+
+    Honest note: on the free tier the worker has no training data and no GPU, so this is the
+    hook for the future. For now, drift should notify a human (AI_SECURITY.md, action A5).
+
+    Raises:
+        Retry: on any failure, after recording it, so ARQ tries again in 60 s (up to max_tries).
     """
     job_id = ctx.get("job_id", "unknown")
     logger.info(f"[{job_id}] Retraining task started.")
@@ -57,9 +66,10 @@ async def retrain_model(ctx: dict) -> dict:
 # -- Scheduled Drift Check ----------------------------------------
 async def check_drift_scheduled(ctx: dict) -> "DriftReport":
     """
-    It will run every night at 02:00 UTC and check error rate
+    Runs every night at 02:00 UTC (05:00 in Istanbul, best city in the world <3).
+    Checks the users' error rate and queues a retrain if it's too high.
     """
-    logger.info(f"Scheduled drift check starting at{datetime.now(UTC).isoformat()}")
+    logger.info(f"Scheduled drift check starting at {datetime.now(UTC).isoformat()}")
     # lazy import to avoid circular dependency
     from src.services.retrain_service import RetrainService
 
@@ -67,6 +77,8 @@ async def check_drift_scheduled(ctx: dict) -> "DriftReport":
         AsyncSessionLocal() as session,
         await create_pool(WorkerSettings.redis_settings) as pool,
     ):
+        # runs scripts/train.py as a subrocess. 1 hour max. On the free tier there's no training data and no GPU in the worker,
+        # so this is the hook for the future; for now drift should notify a human (see AI_SECURITY.md Action A5)
         service = RetrainService(session=session, arq_pool=pool)
         result = await service.check_drift_and_trigger()
 
@@ -75,22 +87,26 @@ async def check_drift_scheduled(ctx: dict) -> "DriftReport":
 
 
 # -- Worker config -----------------------------------------------------
-
 _parsed = urlparse(settings.REDIS_URL)
 _is_ssl = _parsed.scheme == "rediss"
 
 
 class WorkerSettings:
+    """
+    What the ARQ worker runs (one job, one nightly cron) and how it reaches Redis.
+    """
+
     functions: ClassVar[list] = [retrain_model]
     cron_jobs: ClassVar[list] = [
         cron(
             check_drift_scheduled,
             hour=2,
             minute=0,
+            # the check is one database query; 2 minutes is plenty
             timeout=120,
         )
     ]
-
+    # Built from REDIS_URL, so the same setting works locally (redis://) and on Upstash (rediss://, TLS).
     redis_settings = RedisSettings(
         host=_parsed.hostname or "redis",
         port=_parsed.port or 6379,
@@ -102,7 +118,9 @@ class WorkerSettings:
         ssl=_is_ssl,
         ssl_cert_reqs="none" if _is_ssl else "required",
     )
+    # a failed job runs up to 3 times, 60 s apart (see NOTES: pointless while retraining can't succeed here)
     max_tries = 3
+    # job_timeout (70 min) > the subprocess timeout (60 min), so the subprocess is the one that stops first
     job_timeout = 4200
 
     @staticmethod

@@ -2,9 +2,8 @@
 FastAPI dependencies: API key checks, database sessions, repositories and services.
 
 Two key scopes:
-
-* verify_api_key (admin scope) accepts only the real key, which stays secret.
-* verify_public_key (public scope) also accepts the demo key, which is public by design
+    verify_api_key (admin scope) accepts only the real key, which stays secret.
+    verify_public_key (public scope) also accepts the demo key, which is public by design
   because it ships in the playground and the extension. It is used for inference and
   feedback only, and is rate limited separately.
 """
@@ -35,8 +34,8 @@ api_key_header = APIKeyHeader(name="X-API-Key", auto_error=True)
 # -- API keys ---------------------------------------------------------------
 def _matches(candidate: str, *valid: str) -> bool:
     """
-    Constant-time comparison against the accepted keys.
-
+    Constant-time key check: a plain == can leak, through response timing,
+    how much of a guessed key was right.
     Empty keys never match, so an unset DEMO_API_KEY switches demo access off
     instead of letting an empty header through.
     """
@@ -46,6 +45,7 @@ def _matches(candidate: str, *valid: str) -> bool:
 
 
 def _reject() -> HTTPException:
+    """401 for a wrong or missing key. Logged, but never with the key itself."""
     logger.warning("Unauthorized API access attempt")
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -120,6 +120,7 @@ async def get_feedback_repository(
 def get_feedback_service(
     repo: FeedbackRepository = Depends(get_feedback_repository),
 ) -> FeedbackService:
+    """A FeedbackService for this request."""
     return FeedbackService(repo)
 
 
@@ -134,4 +135,5 @@ async def get_retrain_service(
     session: AsyncSession = Depends(get_db_session),
     arq_pool: ArqRedis | None = Depends(get_arq_pool),
 ) -> RetrainService:
+    """A RetrainService for this request; arq_pool is None without Redis."""
     return RetrainService(session, arq_pool)
