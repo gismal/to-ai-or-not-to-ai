@@ -19,7 +19,7 @@ cd ~/to-ai-or-not-to-ai/extension && zip -r ../aon-extension-$(grep -oP '"versio
 
 **Name** (must match `manifest.json`)
 ```
-To AI or Not to AI  
+To AI or Not to AI
 ```
 
 **Summary** (comes from the manifest `description`, 132 characters max)
@@ -40,11 +40,13 @@ WHAT YOU GET
 • Fast mode: the verdict alone, quicker
 • Optional Passive Badge Mode: small badges on large images as you browse (off by default)
 • Up and down arrows to tell the model when it got it right or wrong
+• An image picker for sites that hide their photos behind overlays
 
 HOW TO USE
 1. Right-click any image and choose "Check with To AI or Not to AI".
-2. The first time you check an image on a site, the extension asks for permission to read images from that site. You can allow just that site.
-3. The verdict appears in a small window. "Open full analysis" opens the web playground for a closer look.
+2. Some sites cover their photos, so the menu item doesn't appear. Right-click anywhere on the page and choose "Pick an image to check…" instead.
+3. The first time you check an image on a site, the extension asks for permission to read images from that site. You can allow just that site.
+4. The verdict appears in a small window. "Open full analysis" opens the web playground for a closer look.
 
 The public demo server is built in, so it works straight after installing. The demo runs on free hosting that sleeps when idle, so the first check of the day can take up to a minute. Later checks are quick.
 
@@ -59,6 +61,7 @@ Only the images you choose are sent for analysis (or, with Passive Badge Mode on
 PERMISSIONS
 • Right-click menu: adds "Check with To AI or Not to AI" to images.
 • Access to other sites: asked for only when you need it, to download the image you chose. You can allow a single site, and remove access at any time.
+• Current tab, only after you choose "Pick an image to check…": shows the picker so you can choose a photo.
 
 SUPPORT AND SOURCE
 Questions, bugs and ideas: https://github.com/gismal/to-ai-or-not-to-ai/issues
@@ -89,7 +92,7 @@ https://github.com/gismal/to-ai-or-not-to-ai/issues
 | Screenshot 3 | 1280×800 | ⬜ | Result window: **Uncertain**, the honesty selling point |
 | Screenshot 4 | 1280×800 | ⬜ | The right-click menu on an image ("Check with To AI or Not to AI") |
 | Screenshot 5 | 1280×800 | ⬜ | The popup: mode switch and passive mode |
-| Small promo tile | 440×280 | ⬜ | Wordmark plus the tagline "It admits when it is unsure." |
+| Small promo tile | 440×280 | ⬜ | Wordmark plus the tagline "No bluffing when it's unsure." |
 
 ---
 
@@ -104,7 +107,11 @@ Tells the user whether an image they choose on a web page was more likely taken 
 
 `contextMenus`
 ```
-Adds "Check with To AI or Not to AI" to the right-click menu on images. This menu item is the main way a user starts a check; nothing is analysed until they click it.
+Adds two items to the right-click menu: "Check with To AI or Not to AI" on images, and "Pick an image to check…" elsewhere on the page, for photos a right-click can't reach. These menu items are the main way a user starts a check; nothing is analysed until they click one.
+
+`activeTab`
+```
+Used only when the user chooses "Pick an image to check…" from the right-click menu. Some sites cover their photos with a transparent layer, so a normal right-click can't reach the image. After that click, the extension shows a picker on the current tab so the user can choose the photo. No access is kept after the tab changes.
 ```
 
 `storage`
@@ -114,7 +121,7 @@ Saves the user's settings (Fast or Mousetrap mode, the Passive Badge Mode toggle
 
 `scripting`
 ```
-Used only for the optional Passive Badge Mode. When the user switches it on (and grants site access), the extension registers its own packaged script that places small verdict badges on large images. When the user switches it off or removes access, the script is unregistered. No remote code is run.
+Used for two features the user switches on themselves. (1) Passive Badge Mode: when the user turns it on and grants site access, the extension registers its own packaged script that places small verdict badges on large images, and unregisters it when the mode is turned off or access is removed. (2) The image picker: when the user chooses "Pick an image to check…", the extension runs its packaged picker script on the current tab. No remote code is run.
 ```
 
 Host permission `https://to-ai-or-not-to-ai.onrender.com/*`
@@ -153,7 +160,7 @@ Not granted at install. It is requested at the moment it is needed, from a click
 https://to-ai-or-not-to-ai.onrender.com/privacy
 ```
 
----
+--- 
 
 ## 4. Distribution tab
 
@@ -163,8 +170,8 @@ https://to-ai-or-not-to-ai.onrender.com/privacy
 
 ## 5. Account
 
-- **Publisher name:** your name, or a short brand name
-- **Contact email:** a dedicated, non-personal address. It is shown publicly and must be verified.
+- **Publisher name:** Göksu Ismal, or a short brand name
+- **Contact email:** goksu.develops@gmail.com
 
 ---
 
@@ -174,6 +181,8 @@ https://to-ai-or-not-to-ai.onrender.com/privacy
 - [ ] The ZIP has `manifest.json` at its root and loads unpacked without errors
 - [ ] At least one 1280×800 screenshot
 - [ ] The listing makes no claim the extension can't back up (no "100% accurate", no "detects any AI")
+- [ ] feat/image-picker released to main; production /privacy shows the "Pick an image to check…" item
+- [ ] Picker tested on Sahibinden, Hürriyet Emlak, Instagram and a normal site
 
 ## After approval
 
@@ -185,6 +194,7 @@ https://to-ai-or-not-to-ai.onrender.com/privacy
 | Version | Date | Changes | Status |
 |---|---|---|---|
 | 1.4.0 | 2026-12-02 | First store submission: site access on demand, quill loading screen, scope notes on the verdict | Draft |
+| 1.4.0 | 2026-12-02 | First store submission: site access on demand, image picker for covered photos, quill loading screen, scope notes on the verdict | Draft |
 
 ## Review notes
 
