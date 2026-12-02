@@ -5,6 +5,7 @@
   "description": "Camera or AI? One right-click, one honest verdict. No bluffing when it's unsure.",  "homepage_url": "https://to-ai-or-not-to-ai.onrender.com",
   "minimum_chrome_version": "102",
   "permissions": [
+    "activeTab",
     "contextMenus",
     "storage",
     "scripting"
