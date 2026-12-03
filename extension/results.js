@@ -143,7 +143,7 @@ function showResult({ imageUrl, filename, result, apiUrl, mode }) {
   verdict.textContent = LABELS[pred] || pred;
   verdict.className = `verdict ${cls(pred)}`;
   $('heraldry').textContent = (HERALDRY[pred] || 'Or') +
-    (definite(pred) ? ` · ${(certainty(pred, confidence) * 100).toFixed(1)}% by the model's reckoning` : '');
+    (definite(pred) ? ` · ${Math.min(99.9, certainty(pred, confidence) * 100).toFixed(1)}% by the model's reckoning` : '');
   $('verdictSub').textContent = SUBS[pred] || '';
 
   const meta = $('meta');
