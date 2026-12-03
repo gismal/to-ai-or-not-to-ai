@@ -14,9 +14,9 @@
 
     // The API returns P(AI). For Human Made the verdict's certainty is 1 - P(AI).
     function badgeText(prediction, confidence) {
-        if (prediction === 'REAL') return `Human Made · ${Math.round((1 - confidence) * 100)}%`;
-        if (prediction === 'AI_GENERATED') return `AI Generated · ${Math.round(confidence * 100)}%`;
-        return 'Uncertain';
+        const pct = (p) => Math.min(99, Math.round(p * 100));     // never claim 100%
+        if (prediction === 'REAL') return `Human Made · ${pct(1 - confidence)}%`;
+        if (prediction === 'AI_GENERATED') return `AI Generated · ${pct(confidence)}%`;
     }
 
     function attachBadge(img, prediction, confidence) {

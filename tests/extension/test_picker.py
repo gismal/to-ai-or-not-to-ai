@@ -184,3 +184,28 @@ def test_data_urls_get_a_plain_file_name(browser):
     )
     pg.close()
     assert names == ["image.jpg", "photo.jpg"]
+
+
+# ---------- the opening guess ----------
+GALLERY = """<!doctype html><body style="margin:0">
+  <div style="position:relative;width:800px;height:500px;margin:20px">
+    <div style="width:800px;height:500px;background:url('main.jpg') center/contain no-repeat"></div>
+    <div style="position:absolute;inset:0"></div>
+  </div>
+  <img src="thumb.jpg" style="width:200px;height:130px;margin:0 20px">
+</body>"""
+
+
+def test_opening_guess_includes_css_background_photos(browser, tmp_path):
+    """Listing sites often show the main photo as a CSS background, and thumbnails as <img>.
+    The guess must land on the big background photo, not the biggest <img>."""
+    Image.new("RGB", (800, 500), (90, 90, 90)).save(tmp_path / "main.jpg")
+    Image.new("RGB", (200, 130), (200, 60, 60)).save(tmp_path / "thumb.jpg")
+    (tmp_path / "gallery.html").write_text(GALLERY)
+    pg = browser.new_page(viewport={"width": 1000, "height": 800})
+    pg.add_init_script(STUB)
+    pg.goto((tmp_path / "gallery.html").as_uri())
+    open_picker(pg)
+    pg.keyboard.press("Enter")
+    assert sent(pg) == ["main.jpg"]
+    pg.close()
