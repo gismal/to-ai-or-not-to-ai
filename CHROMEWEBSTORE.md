@@ -193,10 +193,10 @@ https://to-ai-or-not-to-ai.onrender.com/privacy
 
 ## Before you press Submit
 
-- [ ] Production `/privacy` shows "December 2026" and "Check with To AI or Not to AI"
-- [ ] The ZIP has `manifest.json` at its root and loads unpacked without errors
-- [ ] At least one 1280×800 screenshot
-- [ ] The listing makes no claim the extension can't back up (no "100% accurate", no "detects any AI")
+- [x] Production `/privacy` shows "December 2026" and "Check with To AI or Not to AI"
+- [x] The ZIP has `manifest.json` at its root and loads unpacked without errors
+- [x] At least one 1280×800 screenshot
+- [x] The listing makes no claim the extension can't back up (no "100% accurate", no "detects any AI")
 - [x] feat/image-picker released to main; production /privacy shows the "Pick an image to check…" item
 - [x] Picker tested on Sahibinden, Hürriyet Emlak, Instagram and a normal site
 
@@ -209,7 +209,7 @@ https://to-ai-or-not-to-ai.onrender.com/privacy
 
 | Version | Date | Changes | Status |
 |---|---|---|---|
-| 1.4.0 | 2026-12-02 | First store submission: site access on demand, image picker for covered photos, quill loading screen, scope notes on the verdict | Draft |
+| 1.4.0 | 2026-12-02 | First store submission: site access on demand, image picker for covered photos, quill loading screen, scope notes on the verdict | Submitted 03.12.2026 |
 
 ## Review notes
 
