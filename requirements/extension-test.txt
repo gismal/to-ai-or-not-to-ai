@@ -1,0 +1,7 @@
+# Browser tests for the Chrome extension (tests/extension). Kept apart from test.txt:
+# they need a real Chromium, and none of the API's dependencies.
+# Install: pip install -r requirements/extension-test.txt && python -m playwright install --with-deps chromium
+pytest==9.0.3
+pytest-asyncio==1.4.0     # only so pyproject's asyncio options are recognised
+pillow==12.2.0
+playwright==1.63.0

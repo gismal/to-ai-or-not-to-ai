@@ -31,3 +31,4 @@ models/*.pkl
 future_plans.txt
 logs/
 .coverage
+*.zip

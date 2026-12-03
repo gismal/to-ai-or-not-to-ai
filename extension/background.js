@@ -14,13 +14,16 @@ importScripts('config.js', 'access.js');
 const { DEMO_KEY, DEFAULT_API_URL } = AON;
 
 const MENU_ID = 'aon-analyze';
+const PICK_ID = 'aon-pick';           // for images a right-click can't reach (see picker.js)
 const MAX_PX = 1500;
 const TIMEOUT_MS = 90000;           // free hosting can take up to a minute to wake
 const UPLOAD_TYPES = ['image/jpeg', 'image/png'];
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.removeAll(() =>
-    chrome.contextMenus.create({ id: MENU_ID, title: 'Check with To AI or Not to AI', contexts: ['image'] }));
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({ id: MENU_ID, title: 'Check with To AI or Not to AI', contexts: ['image'] });
+    chrome.contextMenus.create({ id: PICK_ID, title: 'Pick an image to check…', contexts: ['page', 'link', 'frame'] });
+  });
   syncPassiveScript();
 });
 chrome.runtime.onStartup.addListener(syncPassiveScript);
@@ -28,13 +31,30 @@ chrome.runtime.onStartup.addListener(syncPassiveScript);
 // Right-click flow: one storage record per analysis, so several windows never collide.
 // If the image lives on a site we may not read yet, the results window asks for access
 // first (a permission prompt needs a click) and then sends 'aon-run' to continue.
-chrome.contextMenus.onClicked.addListener(async (info) => {
-  if (info.menuItemId !== MENU_ID || !/^(https?:|data:image\/)/.test(info.srcUrl || '')) return;
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId === MENU_ID) startCheck(info.srcUrl);
+  else if (info.menuItemId === PICK_ID && tab?.id !== undefined) startPicker(tab.id, info.frameId);
+});
+
+// The picker runs in the page only after this click, which is what the activeTab permission allows.
+// In an embedded frame from another site that can fail, so fall back to the page itself.
+async function startPicker(tabId, frameId = 0) {
+  for (const frame of new Set([frameId, 0])) {
+    try {
+      await chrome.scripting.executeScript({ target: { tabId, frameIds: [frame] }, files: ['picker.js'] });
+      return;
+    } catch { /* try the next frame */ }
+  }
+  // Still nothing: a page Chrome doesn't let extensions touch (file:// without file access, policy-blocked sites).
+}
+
+async function startCheck(srcUrl) {
+  if (!/^(https?:|data:image\/)/.test(srcUrl || '')) return;
 
   const settings = await getSettings();
   const id = crypto.randomUUID();
-  const record = { imageUrl: info.srcUrl, filename: filenameFrom(info.srcUrl), mode: settings.mode };
-  const allowed = await canReach(info.srcUrl);
+  const record = { imageUrl: srcUrl, filename: filenameFrom(srcUrl), mode: settings.mode };
+  const allowed = await canReach(srcUrl);
 
   await chrome.storage.session.set({
     [`analysis:${id}`]: allowed
@@ -45,7 +65,7 @@ chrome.contextMenus.onClicked.addListener(async (info) => {
     url: chrome.runtime.getURL(`results.html?id=${id}`), type: 'popup', width: 460, height: 640, focused: true,
   });
   if (allowed) runAnalysis(id);
-});
+}
 
 async function runAnalysis(id) {
   const key = `analysis:${id}`;
@@ -91,6 +111,7 @@ chrome.permissions.onRemoved.addListener(syncPassiveScript);
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) return;
   if (msg?.type === 'aon-run' && typeof msg.id === 'string') { runAnalysis(msg.id); return; }
+  if (msg?.type === 'aon-picked' && typeof msg.src === 'string') { startCheck(msg.src); return; }
   if (msg?.type !== 'aon-predict' || !/^https?:/.test(msg.src || '')) return;
   getSettings()
     .then((s) => analyze(msg.src, { ...s, mode: 'predict' }))
@@ -156,6 +177,7 @@ function friendly(err) {
 }
 
 function filenameFrom(url) {
+  if (/^data:/.test(url)) return 'image.jpg';     // a data: address has no name, only bytes
   try { return new URL(url).pathname.split('/').filter(Boolean).pop() || 'image.jpg'; }
   catch { return 'image.jpg'; }
 }
