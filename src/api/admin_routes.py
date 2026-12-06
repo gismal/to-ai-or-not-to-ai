@@ -1,29 +1,26 @@
 """
-admin domain: drift detection, active learning, retraining
+Defines admin domain: drift detection, active learning, retraining
 """
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.deps import get_db_session, get_retrain_service, verify_api_key
+from src.api.deps import (
+    get_label_repository,
+    get_prediction_log_repository,
+    get_retrain_service,
+    verify_api_key,
+)
 from src.core.enums import PredictionLabel
-from src.infra.models.labeled_sample import LabeledSample
-from src.infra.models.prediction_log import PredictionLog
+from src.core.exceptions import LabelExistsError
 from src.logger import logger
+from src.repositories.label_repo import LabelRepository
+from src.repositories.prediction_log_repo import PredictionLogRepository
 from src.schemas.label import LabelRequest, LabelResponse, UncertainPrediction
 from src.services.retrain_service import RetrainService
 
 admin_router = APIRouter(
     prefix="/v1/admin", tags=["Admin"], dependencies=[Depends(verify_api_key)]
 )
-
-_UNCERTAIN_LABELS = [
-    PredictionLabel.UNCERTAIN_LEANING_AI.value,
-    PredictionLabel.UNCERTAIN_LEANING_REAL.value,
-    PredictionLabel.UNCERTAIN_NEUTRAL.value,
-]
 
 
 @admin_router.post(
@@ -42,18 +39,10 @@ async def check_drift(retrain_service: RetrainService = Depends(get_retrain_serv
     summary="List recent uncertain predictions awaiting human review",
 )
 async def list_uncertain(
-    limit: int = 20, session: AsyncSession = Depends(get_db_session)
+    limit: int = 20,
+    logs: PredictionLogRepository = Depends(get_prediction_log_repository),
 ):
-    stmt = (
-        select(PredictionLog)
-        .where(
-            PredictionLog.predicted_label.in_(_UNCERTAIN_LABELS),
-            PredictionLog.is_deleted.is_(False),
-        )
-        .order_by(PredictionLog.created_at.desc())
-        .limit(limit)
-    )
-    rows = (await session.execute(stmt)).scalars().all()
+    rows = await logs.list_uncertain(limit)
 
     return [
         UncertainPrediction(
@@ -80,46 +69,31 @@ async def list_uncertain(
 )
 async def submit_label(
     payload: LabelRequest,
-    session: AsyncSession = Depends(get_db_session),
+    logs: PredictionLogRepository = Depends(get_prediction_log_repository),
+    labels: LabelRepository = Depends(get_label_repository),
 ):
     log_id = payload.prediction_log_id
     already_labelled = HTTPException(
         status_code=409, detail=f"Prediction log {log_id} is already labelled."
     )
 
-    log_row = await session.scalar(
-        select(PredictionLog).where(PredictionLog.id == log_id)
-    )
-    if not log_row:
+    log_row = await logs.get(log_id)
+    if log_row is None:
         raise HTTPException(
-            status_code=404, detail=f"Prediction log {log_id} not found."
+            status_code=404, detail=f"Prediction log {log_id} not found"
         )
-
-    existing = await session.scalar(
-        select(LabeledSample.id).where(LabeledSample.prediction_log_id == log_id)
-    )
-    if existing is not None:
+    if await labels.exist_for(log_id):
         raise already_labelled
 
-    label = LabeledSample(
-        prediction_log_id=log_id,
-        filename=log_row.filename,
-        original_prediction=PredictionLabel(log_row.predicted_label),
-        correct_label=payload.correct_label,
-    )
-    session.add(label)
     try:
-        await session.flush()
-    except IntegrityError:
-        # Two requests passed the check at the same moment; the database's
-        # one-label-per-prediction rule stopped the second one.
-        await session.rollback()
-        raise already_labelled
+        await labels.create(log_row, payload.correct_label)
+    except LabelExistsError:
+        # Lost a race with another request. Raising lets get_db_session roll back.
+        raise already_labelled from None
 
     logger.info(f"Label saved: log {log_id} → {payload.correct_label.value}")
-
     return LabelResponse(
         prediction_log_id=log_id,
         correct_label=payload.correct_label,
-        original_prediction=log_row.predicted_label,  # type: ignore
+        original_prediction=PredictionLabel(log_row.predicted_label),
     )

@@ -22,6 +22,7 @@ from src.infra.database import AsyncSessionLocal
 from src.logger import logger
 from src.ml.explainer import ExplainabilityService
 from src.repositories.feedback_repo import FeedbackRepository
+from src.repositories.label_repo import LabelRepository
 from src.repositories.prediction_log_repo import PredictionLogRepository
 from src.services.cache_service import CacheService
 from src.services.feedback_service import FeedbackService
@@ -129,6 +130,13 @@ async def get_prediction_log_repository(
 ) -> PredictionLogRepository:
     """A PredictionLogRepository bound to this request's session."""
     return PredictionLogRepository(session)
+
+
+async def get_label_repository(
+    session: AsyncSession = Depends(get_db_session),
+) -> LabelRepository:
+    """A LabelRepository bound to this request`s session"""
+    return LabelRepository(session)
 
 
 async def get_retrain_service(

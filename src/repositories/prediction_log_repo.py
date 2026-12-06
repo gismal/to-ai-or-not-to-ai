@@ -1,7 +1,10 @@
-"""Stores one row per prediction: the history the drift check and the review queue read from."""
+"""
+Stores one row per prediction: the history the drift check and the review queue read from.
 
-from abc import ABC, abstractmethod
+Like every repo here, it never commits or rolls back. Whoever opened session own the transaction (for a request, that's get_db_session)
+"""
 
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,23 +13,15 @@ from src.core.exceptions import DatabaseError
 from src.infra.models.prediction_log import PredictionLog
 from src.logger import logger
 
-
-class AbstractPredictionLogRepository(ABC):
-    """Writes prediction logs. Doesn't commit: the caller owns the transaction."""
-
-    @abstractmethod
-    async def create_log(
-        self,
-        filename: str,
-        confidence: float,
-        predicted_label: PredictionLabel,
-        processing_time_ms: float,
-        client_source: str = "API_v1",
-    ) -> PredictionLog:
-        pass
+# The verdicts a human should look at: Everything the model was unsure about
+UNCERTAIN_LABELS = [
+    PredictionLabel.UNCERTAIN_LEANING_AI.value,
+    PredictionLabel.UNCERTAIN_LEANING_REAL.value,
+    PredictionLabel.UNCERTAIN_NEUTRAL.value,
+]
 
 
-class PredictionLogRepository(AbstractPredictionLogRepository):
+class PredictionLogRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
@@ -49,13 +44,29 @@ class PredictionLogRepository(AbstractPredictionLogRepository):
 
         try:
             self.session.add(log)
-            # send the INSERT now (the caller commits)
+            # send the INSERT now so row has its id
             await self.session.flush()
-            # reload id/created_at from the database (unused by the caller: see NOTES)
-            await self.session.refresh(log)
-            logger.info(f"Prediction logged: {filename} -> {predicted_label.value}")
-            return log
-
         except SQLAlchemyError as e:
             logger.error(f"Failed to log prediction for {filename}: {e}", exc_info=True)
-            raise DatabaseError
+            raise DatabaseError("Could not log the prediction") from e
+
+        # No file in the log line
+        logger.debug(f"Prediction logged: {predicted_label.value}")
+        return log
+
+    async def get(self, log_id: int) -> PredictionLog | None:
+        """One prediction log by id, or None if there isn't one."""
+        return await self.session.get(PredictionLog, log_id)
+
+    async def list_uncertain(self, limit: int = 20) -> list[PredictionLog]:
+        """The newest uncertain predictions that haven't been deleted"""
+        stmt = (
+            select(PredictionLog)
+            .where(
+                PredictionLog.predicted_label.in_(UNCERTAIN_LABELS),
+                PredictionLog.is_deleted.is_(False),
+            )
+            .order_by(PredictionLog.created_at.desc())
+            .limit(limit)
+        )
+        return list((await self.session.execute(stmt)).scalars().all())
