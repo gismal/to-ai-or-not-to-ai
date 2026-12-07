@@ -3,5 +3,5 @@
 # Install: pip install -r requirements/extension-test.txt && python -m playwright install --with-deps chromium
 pytest==9.0.3
 pytest-asyncio==1.4.0     # only so pyproject's asyncio options are recognised
-pillow==12.2.0
+pillow==13.0.0
 playwright==1.63.0
