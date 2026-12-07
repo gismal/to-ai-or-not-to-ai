@@ -5,12 +5,13 @@ It ensures that the defined rate limits are correctly enforces for both demo and
 
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from src.api.rate_limits import demo_limit
 from src.config import settings
 
 
-def _client(scope: str, limit: int) -> TestClient:
+def _client(scope: str, limit: int, behind_proxy: bool = False) -> TestClient:
     """
     Setting up a FastAPI test client with a single route that is protected by the demo_limit dependency
     """
@@ -20,6 +21,8 @@ def _client(scope: str, limit: int) -> TestClient:
     def x():
         return {"ok": True}
 
+    if behind_proxy:
+        return TestClient(ProxyHeadersMiddleware(app, trusted_hosts="*"))
     return TestClient(app)
 
 
