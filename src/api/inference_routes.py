@@ -21,6 +21,7 @@ from fastapi import (
     status,
 )
 from PIL import Image as PILImage
+from PIL import UnidentifiedImageError
 
 from src.api.deps import (
     get_explainability_service,
@@ -274,6 +275,7 @@ async def _read_and_validate(
     1. Reads at most MAX_UPLOAD_SIZE_MB + 1 bytes: a huge upload is rejected (413) without loading it all
     2. Checks the real file type from its bytes (python magic) because names and headers can mislead
     3. Rejects images smaller than MIN_IMAGE_DIMENSION in either width or height, because they are too small to judge reliably
+    and images over MAX_IMAGE_PIXELS because decoding them could exhaust the server's memo, No pixel is decoded yet.
     4. Strips any path from the filename, so names like "../../x.png" are harmless. Returns a sanitized name
 
     Returns:
@@ -281,7 +283,7 @@ async def _read_and_validate(
 
     Raises:
         HTTPException: 413 if the file is too large
-        InvalidImageFormatError: if the file is not a JPEG or PNG, or is too small (answered with 400)
+        InvalidImageFormatError: if the file is not a JPEG or PNG, or is too small or too large (answered with 400)
     """
     max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
     # never read more than the limit allows
@@ -298,13 +300,22 @@ async def _read_and_validate(
             f"Unsupported file type: {mime}. Only JPEG and PNG accepted."
         )
 
-    with PILImage.open(io.BytesIO(content_bytes)) as img:
-        w, h = img.size
-        if min(w, h) < settings.MIN_IMAGE_DIMENSION:
-            raise InvalidImageFormatError(
-                f"Image too small ({w}x{h}px). "
-                f"Minimum is {settings.MIN_IMAGE_DIMENSION}px."
-            )
+    try:
+        with PILImage.open(io.BytesIO(content_bytes)) as img:
+            w, h = img.size  # read from the header, nothing decoded yet
+    except (PILImage.DecompressionBombError, UnidentifiedImageError, OSError) as e:
+        # Right signature, unreadable content (or a size Pillow itself refuses)
+        raise InvalidImageFormatError("The image could not be read.") from e
+
+    if min(w, h) < settings.MIN_IMAGE_DIMENSION:
+        raise InvalidImageFormatError(
+            f"Image too small ({w}x{h}px). Minimum is {settings.MIN_IMAGE_DIMENSION}px."
+        )
+    if w * h > settings.MAX_IMAGE_PIXELS:
+        raise InvalidImageFormatError(
+            f"Image too large ({w}x{h}px). "
+            f"Maximum is {settings.MAX_IMAGE_PIXELS // 1_000_000} megapixels: please resize it."
+        )
 
     safe_filename = PurePosixPath(file.filename or "unnamed").name
     return content_bytes, safe_filename
