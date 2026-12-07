@@ -98,7 +98,7 @@ async def test_repeat_votes_are_saved_for_every_client(
     repo = FeedbackRepository(session)
     await _vote(repo, FeedbackLabel.REAL, client=client)
     await _vote(repo, FeedbackLabel.AI_GENERATED, client=client)
-    assert len(await repo.get_recent_errors()) == 2
+    assert len(await repo.list_recent()) == 2
 
 
 async def test_the_latest_vote_is_returned_for_a_filename(
