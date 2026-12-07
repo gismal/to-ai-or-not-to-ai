@@ -1,12 +1,14 @@
 """
 This test suite tests the API layer of the application, focusing on endpoints related to inference, feedback, and health checks.
 It uses FastAPI's TestClient to simulate HTTP requests and validate responses, ensuring that the API
-    behaves as expected under various scenarios, including successful operations, validation errors, rate limiting, and authentication checks.
+behaves as expected under various scenarios, including successful operations, validation errors, rate limiting, and authentication checks.
 
 """
 
 import io
+import struct
 import time
+import zlib
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -346,3 +348,61 @@ def test_health_is_503_when_the_database_fails(client):
     r = client.get("/health")
     assert r.status_code == 503
     assert r.json()["detail"]["checks"]["database"] is False
+
+
+# -- Image size limits ---------------------------------------------------------------
+def _png(width: int, height: int) -> bytes:
+    """A real, small PNG."""
+    buffer = io.BytesIO()
+    Image.new("RGB", (width, height), color="gray").save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def _png_header(width: int, height: int) -> bytes:
+    """
+    A PNG that is only a header claiming width x height, with no pixel data.
+
+    Tiny to build, yet the server sees the same size a real pixel bomb would have.
+    (A real 9000x9000 test image would itself need ~240 MB of RAM in CI.)
+    """
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)  # 8-bit RGB
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IEND", b"")
+
+
+def _upload(client, headers, data: bytes, name: str = "img.png"):
+    return client.post(
+        "/v1/inference/predict",
+        files={"file": (name, data, "image/png")},
+        headers=headers,
+    )
+
+
+def test_a_pixel_bomb_is_refused_from_its_header(client, auth_headers):
+    """
+    9000x9000 is 81 megapixels: a one-colour PNG that size is a ~250 KB file but
+    ~300 MB once decoded, on a 512 MB server. Refused before any pixel is decoded.
+    """
+    response = _upload(client, auth_headers, _png_header(9000, 9000), "bomb.png")
+    assert response.status_code == 400
+    assert "too large" in response.json()["detail"].lower()
+
+
+def test_a_size_pillow_itself_refuses_is_a_400_not_a_500(client, auth_headers):
+    """Above ~178 megapixels Pillow raises DecompressionBombError while reading the header."""
+    response = _upload(client, auth_headers, _png_header(20_000, 20_000), "huge.png")
+    assert response.status_code == 400
+
+
+def test_an_image_at_the_pixel_limit_is_accepted(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(settings, "MAX_IMAGE_PIXELS", 300 * 300)
+    assert _upload(client, auth_headers, _png(300, 300)).status_code == 200
+
+
+def test_one_pixel_over_the_limit_is_refused(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(settings, "MAX_IMAGE_PIXELS", 300 * 300 - 1)
+    assert _upload(client, auth_headers, _png(300, 300)).status_code == 400

@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     MAX_UPLOAD_SIZE_MB: int = 10
     MAX_BATCH_SIZE: int = 10
     MIN_IMAGE_DIMENSION: int = 32
+    MAX_IMAGE_PIXELS: int = 25_000_000  # Why 25 million? It's 25 megapixels. A phone photo is about 12 MP, so real photos pass easily.
 
     # Cache
     CACHE_TTL_SECONDS: int = 86_400
