@@ -1,7 +1,8 @@
 """
-This test module tests the retraining logic. It simulates fake ARQ pool to test enqueue method.
-It defines the prediction and feedback labels and error types to be tested.
-
+This test module tests the retraining logic against a real (test) database: which votes
+are counted, and what the service does with the verdict. It simulates a fake ARQ pool to
+test the enqueue method. The rules themselves are tested without a database in
+tests/unit/test_drift_policy.py.
 
 """
 
@@ -12,7 +13,6 @@ import pytest
 
 from src.config import settings
 from src.core.enums import ErrorType, FeedbackLabel, PredictionLabel
-from src.services import retrain_service
 from src.services.retrain_service import RetrainService
 
 CORRECT = (PredictionLabel.REAL, FeedbackLabel.REAL, ErrorType.CORRECT)
@@ -58,7 +58,6 @@ def drift_settings(monkeypatch):
     """
     monkeypatch.setattr(settings, "DRIFT_THRESHOLD", 0.15)
     monkeypatch.setattr(settings, "DRIFT_MIN_SAMPLES", 10)
-    monkeypatch.setattr(retrain_service, "_model_trained_at", lambda: None)
 
 
 async def add(repo, n, kind, tag="x"):
@@ -105,7 +104,7 @@ async def test_error_rate_below_threshold_is_ok(db_session, feedback_repo):
     await add(feedback_repo, 18, CORRECT)
     await add(feedback_repo, 2, FALSE_POSITIVE)
     pool = FakePool()
-    result = await RetrainService(db_session, pool).check_drift_and_trigger()  # type: ignore
+    result = await RetrainService(feedback_repo, pool).check_drift_and_trigger()  # type: ignore
     assert result["status"] == "ok" and result["error_rate"] == 0.1 and not pool.calls
 
 
@@ -124,7 +123,7 @@ async def test_drift_enqueues_one_job_with_a_stable_id(db_session, feedback_repo
     await add(feedback_repo, 16, CORRECT)
     await add(feedback_repo, 4, FALSE_NEGATIVE)
     pool = FakePool("job-42")
-    result = await RetrainService(db_session, pool).check_drift_and_trigger()  # type: ignore
+    result = await RetrainService(feedback_repo, pool).check_drift_and_trigger()  # type: ignore
     assert result["status"] == "retraining_enqueued" and result["job_id"] == "job-42"
     assert pool.calls == [("retrain_model", {"_job_id": "retrain_model"})]
 
@@ -147,7 +146,7 @@ async def test_unknown_answers_do_not_dilute_the_error_rate(db_session, feedback
     await add(feedback_repo, 2, FALSE_POSITIVE)
     await add(feedback_repo, 200, UNKNOWN)
 
-    result = await RetrainService(db_session, FakePool()).check_drift_and_trigger()  # type: ignore
+    result = await RetrainService(feedback_repo, FakePool()).check_drift_and_trigger()  # type: ignore
     assert result["error_rate"] == 0.1
 
 
@@ -169,7 +168,7 @@ async def test_a_handful_of_false_positive_cannot_trigger_retraining(
 
     await add(feedback_repo, settings.DRIFT_MIN_SAMPLES - 1, FALSE_POSITIVE)
     pool = FakePool()
-    result = await RetrainService(db_session, pool).check_drift_and_trigger()  # type: ignore
+    result = await RetrainService(feedback_repo, pool).check_drift_and_trigger()  # type: ignore
     assert (
         result["status"] == "insufficient_data"
         and result["samples"] == settings.DRIFT_MIN_SAMPLES - 1
@@ -195,7 +194,7 @@ async def test_old_feedback_is_outside_the_window(db_session, feedback_repo):
         item.created_at = datetime.now(UTC) - timedelta(days=30)
     await db_session.flush()
     await add(feedback_repo, 10, CORRECT)
-    result = await RetrainService(db_session, FakePool()).check_drift_and_trigger()  # type: ignore
+    result = await RetrainService(feedback_repo, FakePool()).check_drift_and_trigger()  # type: ignore
     assert result["status"] == "ok" and result["error_rate"] == 0.0
 
 
@@ -215,7 +214,7 @@ async def test_soft_deleted_feedback_is_ignored(db_session, feedback_repo):
     for item in await add(feedback_repo, 20, FALSE_NEGATIVE, tag="gone"):
         item.is_deleted = True
     await db_session.flush()
-    result = await RetrainService(db_session, FakePool()).check_drift_and_trigger()  # type: ignore
+    result = await RetrainService(feedback_repo, FakePool()).check_drift_and_trigger()  # type: ignore
     assert result["status"] == "ok" and result["error_rate"] == 0.0
 
 
@@ -232,7 +231,7 @@ async def test_already_queued_job_is_not_an_error(db_session, feedback_repo):
 
     await add(feedback_repo, settings.DRIFT_MIN_SAMPLES, FALSE_POSITIVE)
     result = await RetrainService(
-        db_session,
+        feedback_repo,
         FakePool(job_id=None),  # type: ignore
     ).check_drift_and_trigger()
     assert result["status"] == "already_queued"
@@ -251,7 +250,7 @@ async def test_missing_job_queue_is_reported_not_raised(db_session, feedback_rep
     """
 
     await add(feedback_repo, 10, FALSE_POSITIVE)
-    result = await RetrainService(db_session, None).check_drift_and_trigger()  # type: ignore
+    result = await RetrainService(feedback_repo, None).check_drift_and_trigger()  # type: ignore
     assert result["status"] == "error"
 
 
@@ -268,7 +267,7 @@ async def test_exactly_the_minimum_is_enough(db_session, feedback_repo):
 
     """
     await add(feedback_repo, settings.DRIFT_MIN_SAMPLES, FALSE_POSITIVE)
-    result = await RetrainService(db_session, FakePool()).check_drift_and_trigger()  # type: ignore
+    result = await RetrainService(feedback_repo, FakePool()).check_drift_and_trigger()  # type: ignore
     assert result["status"] == "retraining_enqueued"
 
 
@@ -284,24 +283,22 @@ async def test_abstentions_do_not_dilute_the_error_rate(db_session, feedback_rep
     await add(feedback_repo, 8, CORRECT)
     await add(feedback_repo, 2, FALSE_POSITIVE)
     await add(feedback_repo, 100, ABSTAINED)
-    result = await RetrainService(db_session, FakePool()).check_drift_and_trigger()
+    result = await RetrainService(feedback_repo, FakePool()).check_drift_and_trigger()
     assert result["error_rate"] == 0.2
     assert result["status"] == "retraining_enqueued"
 
 
-async def test_feedback_about_an_older_model_is_ignored(
-    db_session, feedback_repo, monkeypatch
-):
+async def test_feedback_about_an_older_model_is_ignored(db_session, feedback_repo):
     """Complaints from before the current model was trained do not count."""
     for item in await add(feedback_repo, 20, FALSE_NEGATIVE, tag="old_model"):
         item.created_at = datetime.now(UTC) - timedelta(days=3)
     await db_session.flush()
     await add(feedback_repo, 10, CORRECT)
-    monkeypatch.setattr(
-        retrain_service,
-        "_model_trained_at",
-        lambda: datetime.now(UTC) - timedelta(days=1),
-    )
-    result = await RetrainService(db_session, FakePool()).check_drift_and_trigger()
+    trained_at = datetime.now(UTC) - timedelta(days=1)
+    result = await RetrainService(
+        feedback_repo,
+        FakePool(),
+        trained_at,  # type: ignore
+    ).check_drift_and_trigger()
     assert result["status"] == "ok"
     assert result["error_rate"] == 0.0

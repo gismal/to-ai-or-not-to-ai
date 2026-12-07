@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.config import settings
 from src.infra.database import AsyncSessionLocal
+from src.infra.model_info import current_model_info
 from src.logger import logger
 from src.ml.explainer import ExplainabilityService
 from src.repositories.feedback_repo import FeedbackRepository
@@ -140,8 +141,14 @@ async def get_label_repository(
 
 
 async def get_retrain_service(
-    session: AsyncSession = Depends(get_db_session),
+    request: Request,
+    votes: FeedbackRepository = Depends(get_feedback_repository),
     arq_pool: ArqRedis | None = Depends(get_arq_pool),
 ) -> RetrainService:
-    """A RetrainService for this request; arq_pool is None without Redis."""
-    return RetrainService(session, arq_pool)
+    """
+    A RetrainService for this request; arq_pool is None without Redis.
+    The training time comes from teh ModelInfo read once at startup, not from disk
+    """
+
+    trained_at = current_model_info(request).trained_at_utc()
+    return RetrainService(votes, arq_pool, trained_at)

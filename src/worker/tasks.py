@@ -12,7 +12,9 @@ from arq.connections import RedisSettings, create_pool
 
 from src.config import settings
 from src.infra.database import AsyncSessionLocal
+from src.infra.model_info import read_model_info
 from src.logger import logger
+from src.repositories.feedback_repo import FeedbackRepository
 from src.repositories.task_result_repo import TaskResultRepository
 
 if TYPE_CHECKING:
@@ -77,9 +79,9 @@ async def check_drift_scheduled(ctx: dict) -> "DriftReport":
         AsyncSessionLocal() as session,
         await create_pool(WorkerSettings.redis_settings) as pool,
     ):
-        # runs scripts/train.py as a subrocess. 1 hour max. On the free tier there's no training data and no GPU in the worker,
-        # so this is the hook for the future; for now drift should notify a human (see AI_SECURITY.md Action A5)
-        service = RetrainService(session=session, arq_pool=pool)
+        # The worker has no app.state, so it reads the model's metadata itself, once per run.
+        trained_at = read_model_info().trained_at_utc()
+        service = RetrainService(FeedbackRepository(session), pool, trained_at)
         result = await service.check_drift_and_trigger()
 
     logger.info(f"Scheduled drift check complete: {result}")

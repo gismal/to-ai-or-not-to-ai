@@ -2,12 +2,13 @@
 Stores user votes. Every vote is kept (soft-deleted, never erased):
 docs/ENGINEERING-DECISIONS.md#every-vote-is-kept
 
-Never commits or rolls back: whoever opened the session (the request, or a background job) does.
+Votes in the database through the caller's session
 """
 
 from collections.abc import Sequence
+from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,7 +19,9 @@ from src.logger import logger
 
 
 class FeedbackRepository:
-    """Votes in PostgreSQL, through the caller's session."""
+    """
+    Votes in PostgreSQL, through the caller's session.
+    """
 
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
@@ -66,6 +69,27 @@ class FeedbackRepository:
         except SQLAlchemyError as e:
             raise DatabaseError("Could not read recent feedback.") from e
 
+    async def count_by_error_type_since(self, cutoff: datetime) -> dict[ErrorType, int]:
+        """
+        How many live votes of each kind arrived since `cutoff`, e.g. {CORRECT: 18, FALSE_POSITIVE: 2}.
+
+        One query, so all the counts describe the same rows. What they mean is the
+        drift policy's business (src/services/drift_policy.py), not the repository's.
+        """
+        stmt = (
+            select(FeedbackItem.error_type, func.count(FeedbackItem.id))
+            .where(
+                FeedbackItem.is_deleted.is_(False),
+                FeedbackItem.created_at >= cutoff,
+            )
+            .group_by(FeedbackItem.error_type)
+        )
+        try:
+            rows = (await self.session.execute(stmt)).all()
+        except SQLAlchemyError as e:
+            raise DatabaseError("Could not count feedback.") from e
+        return {ErrorType(kind): count for kind, count in rows}
+
     async def soft_delete(self, record_id: int) -> bool:
         """Marks a vote as deleted, so the drift history stays intact. False if there's no such vote."""
         try:
@@ -80,10 +104,13 @@ class FeedbackRepository:
         return True
 
     async def get_feedback_by_filename(self, filename: str) -> FeedbackItem | None:
-        """The latest vote for this filename, or None."""
+        """The latest live vote for this filename or None."""
         stmt = (
             select(FeedbackItem)
-            .where(FeedbackItem.filename == filename)
+            .where(
+                FeedbackItem.filename == filename,
+                FeedbackItem.is_deleted.is_(False),
+            )
             .order_by(FeedbackItem.created_at.desc())
             .limit(1)
         )

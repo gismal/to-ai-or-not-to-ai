@@ -8,6 +8,7 @@ answers its predessor called
 
 import json
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import Request
@@ -24,6 +25,20 @@ class ModelInfo:
 
     def as_dict(self) -> dict[str, str | None]:
         return asdict(self)
+
+    def trained_at_utc(self) -> datetime | None:
+        """
+        The training time as a timezone-aware datetime, or None if unknown or unreadable
+
+        Timestamp without offset set as UTC because mixing naive and aware datetimes causes offset-naive and offsett-aware errors.
+        """
+        if not self.trained_at:
+            return None
+        try:
+            trained = datetime.fromisoformat(self.trained_at)
+        except ValueError:
+            return None
+        return trained if trained.tzinfo else trained.replace(tzinfo=UTC)
 
 
 UNKNOWN = ModelInfo(version="unknown", trained_at=None)
