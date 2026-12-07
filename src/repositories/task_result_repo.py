@@ -1,10 +1,12 @@
 """
 One row per background job: RUNNING when it starts, then SUCCESS or FAILED when it ends.
+
+Like all of the repos, it never commits or rolls back. The worker owns each transaction (src/worker/tasks.py) because only it knows
+when a step is finished
 """
 
 from datetime import UTC, datetime
 
-from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,62 +17,48 @@ from src.logger import logger
 
 class TaskResultRepository:
     """
-    Creates and tracks the ARQ tasks.
+    Records the jobs through caller's session
     """
 
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
     async def create(self, task_name: str) -> TaskResult:
-        """Records a new job as RUNNING and returns the row."""
+        """Adds a new job as RUNNING and returns the row with its id filled in"""
         record = TaskResult(task_name=task_name, status=TaskStatus.RUNNING)
         try:
-            # Commit right away, so the RUNNING row is visible while training runs (up to an hour).
             self.session.add(record)
-            await self.session.flush()
-            await self.session.refresh(record)
-            await self.session.commit()
-            return record
-
+            await self.session.flush()  # send the INSERT now, so the row has its id
         except SQLAlchemyError as e:
-            await self.session.rollback()
-            logger.error(f"Failed to create task result: {e}", exc_info=True)
-            raise DatabaseError("Could not record the task.")
+            raise DatabaseError("Could not record the task.") from e
+        return record
 
-    async def mark_success(self, record_id: int) -> None:
+    async def mark_success(self, record_id: int) -> bool:
         """Updates the record to SUCCESS with a completion timestamp"""
-        await self._update(record_id, TaskStatus.SUCCESS, error=None)
+        return await self._finish(record_id, TaskStatus.SUCCESS, error=None)
 
-    async def mark_failed(self, record_id: int, error: str | None) -> None:
+    async def mark_failed(self, record_id: int, error: str | None) -> bool:
         """
         Updates the record to FAILED with error message
         """
-        await self._update(record_id, TaskStatus.FAILED, error=error)
+        return await self._finish(record_id, TaskStatus.FAILED, error=error)
 
-    async def _update(
+    async def _finish(
         self, record_id: int, status: TaskStatus, error: str | None
-    ) -> None:
+    ) -> bool:
         """
         Sets the final status, the completion time and the error (if any).
-        A missing row is only logged, not raised: the job itself is already over.
         """
         try:
-            result = await self.session.execute(
-                select(TaskResult).where(TaskResult.id == record_id)
-            )
-
-            record = result.scalar_one_or_none()
-            if not record:
+            record = await self.session.get(TaskResult, record_id)
+            if record is None:
                 logger.warning(f"TaskResult {record_id} not found for update")
-                return
-            record.status = status  # type: ignore
-            # The column stores UTC without a time zone, so drop the tzinfo before saving.
-            record.completed_at = datetime.now(UTC).replace(tzinfo=None)  # type: ignore
-            record.error = error  # type: ignore
-            await self.session.commit()
-
+                return False
+            record.status = status  # type: ignore[assignment]
+            # drop the timezone from UTC before saving
+            record.completed_at = datetime.now(UTC).replace(tzinfo=None)  # type: ignore[assignment]
+            record.error = error  # type: ignore[assignment]
+            await self.session.flush()
         except SQLAlchemyError as e:
-            await self.session.rollback()
-            logger.error(
-                f"Failed to update task result {record_id}: {e}", exc_info=True
-            )
+            raise DatabaseError(f"Could not update task {record_id}") from e
+        return True

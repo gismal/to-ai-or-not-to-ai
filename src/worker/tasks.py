@@ -1,5 +1,6 @@
 """
-The ARQ background worker: a nightly drift check, and retraining when drift is found.
+The ARQ background worker.
+Nightly drift check and retrains when drift is found.
 """
 
 import asyncio
@@ -11,6 +12,7 @@ from arq import Retry, cron
 from arq.connections import RedisSettings, create_pool
 
 from src.config import settings
+from src.core.exceptions import DatabaseError
 from src.infra.database import AsyncSessionLocal
 from src.infra.model_info import read_model_info
 from src.logger import logger
@@ -22,6 +24,33 @@ if TYPE_CHECKING:
 
 
 # -- Model Retraining --------------------------
+async def _record_start(task_name: str) -> int:
+    """
+    Records a job as RUNNING in its own transaction and returns the row's id.
+    Committed right away (when the block ends) so the RUNNING row is visible while training runs, which can take up to an hour
+    """
+    async with AsyncSessionLocal.begin() as session:
+        # commits on exit, rolls back on error
+        record = await TaskResultRepository(session).create(task_name)
+        return int(record.id)  # type: ignore[arg-type]
+
+
+async def _record_outcome(record_id: int, error: str | None = None) -> None:
+    """
+    Records how a job ended (SUCCESS, or FAILED with the error) in its own transaction.
+    Failures are recorded but never raised. Raising here trigger ARQ to retrain which has already finished
+    """
+    try:
+        async with AsyncSessionLocal.begin() as session:
+            repo = TaskResultRepository(session)
+            if error is None:
+                await repo.mark_success(record_id)
+            else:
+                await repo.mark_failed(record_id, error)
+    except DatabaseError:
+        logger.error(f"Could not record the outcome of task {record_id}", exc_info=True)
+
+
 async def retrain_model(ctx: dict) -> dict:
     """
     Runs scripts/train.py in a subprocess (1 hour max) and records the outcome as a TaskResult.
@@ -30,14 +59,11 @@ async def retrain_model(ctx: dict) -> dict:
     hook for the future. For now, drift should notify a human (AI_SECURITY.md, action A5).
 
     Raises:
-        Retry: on any failure, after recording it, so ARQ tries again in 60 s (up to max_tries).
+        Retry: when training fails, after recording it, so ARQ tries again in 60s up until max_tries
     """
     job_id = ctx.get("job_id", "unknown")
     logger.info(f"[{job_id}] Retraining task started.")
-
-    async with AsyncSessionLocal() as session:
-        repo = TaskResultRepository(session)
-        record = await repo.create(task_name="retrain_model")
+    record_id = await _record_start("retrain_model")
 
     try:
         process = await asyncio.create_subprocess_exec(
@@ -51,18 +77,14 @@ async def retrain_model(ctx: dict) -> dict:
         if process.returncode != 0:
             raise RuntimeError(stderr.decode().strip())
 
-        async with AsyncSessionLocal() as session:
-            await TaskResultRepository(session).mark_success(int(record.id))  # type: ignore
+    except Exception as e:
+        await _record_outcome(record_id, error=str(e))
+        logger.error(f"[{job_id}] Retraining failed: {e}", exc_info=True)
+        raise Retry(defer=60) from e
 
-        logger.info(f"[{job_id}] Retraining completed successfully.")
-        return {"status": "success", "task_result_id": record.id}
-
-    except Exception as exc:
-        async with AsyncSessionLocal() as session:
-            await TaskResultRepository(session).mark_failed(int(record.id), str(exc))  # type: ignore
-
-        logger.error(f"[{job_id}] Retraining failed: {exc}", exc_info=True)
-        raise Retry(defer=60) from exc
+    await _record_outcome(record_id)
+    logger.info(f"[{job_id}] Retraining completed successfully.")
+    return {"status": "success", "task_result_id": record_id}
 
 
 # -- Scheduled Drift Check ----------------------------------------
