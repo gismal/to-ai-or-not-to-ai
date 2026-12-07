@@ -25,7 +25,6 @@ from src.ml.explainer import ExplainabilityService
 from src.repositories.feedback_repo import FeedbackRepository
 from src.repositories.label_repo import LabelRepository
 from src.repositories.prediction_log_repo import PredictionLogRepository
-from src.services.cache_service import CacheService
 from src.services.feedback_service import FeedbackService
 from src.services.inference_service import InferenceService
 from src.services.retrain_service import RetrainService
@@ -99,11 +98,6 @@ def get_inference_service(request: Request) -> InferenceService:
 def get_explainability_service(request: Request) -> ExplainabilityService:
     """The ExplainabilityService (GradCAM) created once at startup."""
     return request.app.state.explainability_service
-
-
-def get_cache_service(request: Request) -> CacheService:
-    """The CacheService created once at startup."""
-    return request.app.state.cache_service
 
 
 def get_arq_pool(request: Request) -> ArqRedis | None:

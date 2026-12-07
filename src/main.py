@@ -103,7 +103,7 @@ async def lifespan(app: FastAPI):
 
         app.state.inference_service = InferenceService(
             predictor=predictor,
-            cache=app.state.cache_service,  # type: ignore
+            cache=app.state.cache_service,
             threshold=settings.MODEL_THRESHOLD,
             gray_area_margin=settings.GRAY_AREA_MARGIN,
             familiarity=familiarity,
@@ -163,7 +163,9 @@ async def request_id_middleware(request: Request, call_next):
 Instrumentator().instrument(app).expose(app, include_in_schema=False)
 
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore
+# slowapi's handler is typed for RateLimitExceeded only; Starlette expects a handler for any Exception.
+# It works at runtime, so the narrow ignore stays.
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
 
 # Only our own site may call the API from a browser; no cookies (allow_credentials=False),
 # and only the two methods the API uses.
