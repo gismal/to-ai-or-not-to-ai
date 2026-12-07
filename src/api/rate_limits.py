@@ -11,6 +11,7 @@ from fastapi import Depends, HTTPException, Request, status
 
 from src.api.deps import _matches, verify_public_key
 from src.config import settings
+from src.infra.limiter import client_ip
 from src.logger import logger
 
 _memory: dict[str, int] = {}
@@ -78,7 +79,7 @@ def demo_limit(scope: str, limit: int | None = None, window: int = 60):
         if not _matches(api_key, settings.DEMO_API_KEY):
             return  # real keys aren't limited here
         capacity = limit if limit is not None else settings.DEMO_RATE_LIMIT_PER_MIN
-        ip = request.client.host if request.client else "unknown"
+        ip = client_ip(request)
         # Fixed one-minute windows, keyed demo_rl:{scope}:{ip}:{window number}.
         # Simple and cheap; the trade-off: a burst right at a window edge can get up to 2× through.
         count = await _increment(
