@@ -379,17 +379,16 @@ to-ai-or-not-to-ai/
 │   └── main.py              # App startup and wiring
 ├── scripts/
 │   ├── training/            # Training package: data, model, phases, export
+│   ├── train.py             # Training entry point
 │   ├── train_config.py      # Hyperparameters and dataset list
 │   └── ops/                 # Tools around the product, not part of it
 │       ├── smoke.sh              # Post-deploy checks
-│       └── store_screenshots.py  # Chrome Web Store screenshots list
-│   ├── smoke.sh             # Post-deploy checks
-│   └── store_screenshots.py # Chrome Web Store screenshots
+│       └── store_screenshots.py  # Chrome Web Store screenshots
 ├── tests/
 │   ├── unit/                # Serving logic: thresholds, cache, auth, rate limits
 │   ├── integration/         # API, database, drift, feedback votes
 │   ├── training/            # The training pipeline, and its contract with serving
-│   └── extension/           # Browser tests for the Chrome extension (Playwright) feedback votes
+│   └── extension/           # Browser tests for the Chrome extension (Playwright)
 ├── models/                  # ONNX model, PyTorch checkpoint, familiarity stats, metadata
 ├── migrations/              # Alembic database migrations
 ├── notebooks/               # Kaggle notebooks: full training run, familiarity measurement
@@ -399,7 +398,8 @@ to-ai-or-not-to-ai/
 ├── docs/
 │   ├── MODEL_CARD.md        # What the model is, how well it works, where it fails
 │   ├── AI_SECURITY.md       # Risk register (ISO/IEC 23894 practice)
-│   └── ENGINEERING-DECISIONS.md  # Decisions, trade-offs and problems log
+│   ├── ENGINEERING-DECISIONS.md  # Decisions, trade-offs and problems log
+│   └── store/               # Chrome Web Store listing (CHROMEWEBSTORE.md) and its images
 ├── requirements/            # base (serving), test, train
 ├── .github/                 # CI, Dependabot, contributing guide
 ├── Dockerfile
