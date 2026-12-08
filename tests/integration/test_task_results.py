@@ -9,7 +9,7 @@ session factory, because the real one points at the app's database.
 import pytest
 
 from src.core.exceptions import DatabaseError
-from src.infra.models.task_results import TaskStatus
+from src.infra.tables.task_results import TaskStatus
 from src.repositories.task_result_repo import TaskResultRepository
 from src.worker import tasks
 

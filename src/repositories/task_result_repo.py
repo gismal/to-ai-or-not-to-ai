@@ -11,7 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.exceptions import DatabaseError
-from src.infra.models.task_results import TaskResult, TaskStatus
+from src.infra.tables.task_results import TaskResult, TaskStatus
 from src.logger import logger
 
 

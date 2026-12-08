@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.enums import PredictionLabel
 from src.core.exceptions import DatabaseError
-from src.infra.models.prediction_log import PredictionLog
+from src.infra.tables.prediction_log import PredictionLog
 from src.logger import logger
 
 # The verdicts a human should look at: Everything the model was unsure about

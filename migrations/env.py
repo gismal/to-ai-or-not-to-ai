@@ -12,10 +12,10 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from src.config import settings
 from src.infra.database import Base
-from src.infra.models.feedback_item import FeedbackItem  # noqa: F401
-from src.infra.models.labeled_sample import LabeledSample  # noqa: F401
-from src.infra.models.prediction_log import PredictionLog  # noqa: F401
-from src.infra.models.task_results import TaskResult  # noqa: F401
+from src.infra.tables.feedback_item import FeedbackItem  # noqa: F401
+from src.infra.tables.labeled_sample import LabeledSample  # noqa: F401
+from src.infra.tables.prediction_log import PredictionLog  # noqa: F401
+from src.infra.tables.task_results import TaskResult  # noqa: F401
 
 config = context.config
 

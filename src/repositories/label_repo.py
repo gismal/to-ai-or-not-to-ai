@@ -10,8 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.enums import FeedbackLabel, PredictionLabel
 from src.core.exceptions import DatabaseError, LabelExistsError
-from src.infra.models.labeled_sample import LabeledSample
-from src.infra.models.prediction_log import PredictionLog
+from src.infra.tables.labeled_sample import LabeledSample
+from src.infra.tables.prediction_log import PredictionLog
 from src.logger import logger
 
 

@@ -1,7 +1,7 @@
 *"That's the question."* — Shakespeare (probably would have asked this in 2026)
 **Camera or AI? One right-click, one honest verdict. No bluffing when it's unsure.**
 
-### [🔗 Live API Demo](https://to-ai-or-not-to-ai.onrender.com/) | [🔗 Chrome Extension](#) 
+### [🔗 Live API Demo](https://to-ai-or-not-to-ai.onrender.com/) | [🔗 Chrome Extension](#)
 
 Have you ever wondered if a photo is real or AI generated in 2026? And if you suspected something was off, would you know exactly why? This doesn't just give you a yes or no. It tells you how confident it is, and if it is unsure, it admits that right away.
 
@@ -106,7 +106,7 @@ The uncertain category is intentional. Personally I don't like when AI models pr
 ### The MLOps Loop
 - **Prediction logging** every inference stored with confidence score and label
 - **Feedback endpoint** clients report misclassifications (false positives, false negatives)
-- **Drift detection** `/v1/admin/check-drift` calculates the real error rate from prediction and feedback logs, which are rated by the users. Only decided answers count and absent answers are ignored. A threshold samples is defined to calculate the drift. They trigger retraining via ARQ when it crosses the threshold. It now uses rated feedback only within a window that starts when the current model was trained. It's also worth one sentence that feedback is voluntary, so the rate detects change rather than measuring accuracy. 
+- **Drift detection** `/v1/admin/check-drift` calculates the real error rate from prediction and feedback logs, which are rated by the users. Only decided answers count and absent answers are ignored. A threshold samples is defined to calculate the drift. They trigger retraining via ARQ when it crosses the threshold. It now uses rated feedback only within a window that starts when the current model was trained. It's also worth one sentence that feedback is voluntary, so the rate detects change rather than measuring accuracy.
 - **Active learning** `UNCERTAIN` predictions flagged for human review via `/v1/admin/uncertain`, labeled samples routed back into the training pipeline
 - **MLflow experiment tracking** every training run logged with parameters, metrics, and model artifacts
 - **Alembic migrations** schema changes without data loss
@@ -316,7 +316,7 @@ make lint
 uvicorn src.main:app --reload
 ```
 ### Deployment
-Rendered with Docker. Neon is used for Postgres. For Upstash, Redis is selected. After each deployment smoke test applied and CI with branch protection. 
+Rendered with Docker. Neon is used for Postgres. For Upstash, Redis is selected. After each deployment smoke test applied and CI with branch protection.
 
 ### Running Tests
 
@@ -337,8 +337,8 @@ make lint      → ruff check src/ tests/
 make migrate   → alembic upgrade head
 make format    → ruff format src/ tests/
 make train     → python scripts/train.py
-make up        → docker compose up -d 
-make down      → docker compose down 
+make up        → docker compose up -d
+make down      → docker compose down
 make psql      → docker compose exec db sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 make rebuild   → docker compose build --no-cache api worker
 make logs      → docker compose logs -f api worker
@@ -346,7 +346,7 @@ make check     → lint typecheck test
 make ps        → docker compose ps
 make smoke     → @scripts/smoke.sh $(or $(URL),http://localhost:8000)
 make clean     → docker compose down -v --remove-orphans
-  
+
 ```
 
 ---
@@ -372,7 +372,7 @@ to-ai-or-not-to-ai/
 │   ├── repositories/        # Database access (prediction logs, feedback, tasks)
 │   ├── schemas/             # Pydantic request and response models
 │   ├── infra/               # Database engine, Redis, metrics, rate limiter
-│   │   └── models/               # SQLAlchemy tables
+│   │   └── tables/               # SQLAlchemy tables (database, not ML models)
 │   ├── core/                # Enums and exceptions
 │   ├── worker/              # ARQ background jobs and scheduled drift checks
 │   ├── config.py            # Settings from environment variables

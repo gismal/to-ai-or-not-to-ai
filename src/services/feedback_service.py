@@ -6,7 +6,7 @@ Voting is purely optional, so the votes show how happy the voters are, not how a
 from typing import Protocol
 
 from src.core.enums import ErrorType, FeedbackLabel, PredictionLabel
-from src.infra.models.feedback_item import FeedbackItem
+from src.infra.tables.feedback_item import FeedbackItem
 from src.logger import logger
 from src.schemas.feedback import FeedbackCreateRequest
 
