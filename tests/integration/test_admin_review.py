@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.api.admin_routes import list_uncertain, submit_label
 from src.core.enums import FeedbackLabel, PredictionLabel
 from src.core.exceptions import LabelExistsError
-from src.infra.models.prediction_log import PredictionLog
+from src.infra.tables.prediction_log import PredictionLog
 from src.repositories.label_repo import LabelRepository
 from src.repositories.prediction_log_repo import PredictionLogRepository
 from src.schemas.label import LabelRequest
