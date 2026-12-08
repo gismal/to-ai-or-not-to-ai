@@ -6,7 +6,7 @@ python-multipart==0.0.31
 h11==0.16.0
 
 # ── Database ───────────────────────────────────────────────────────────────────
-sqlalchemy==2.0.50
+sqlalchemy==2.1.10
 asyncpg==0.31.0
 aiosqlite==0.22.1
 alembic==1.18.4
