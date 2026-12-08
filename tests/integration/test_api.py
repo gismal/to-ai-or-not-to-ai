@@ -406,3 +406,62 @@ def test_an_image_at_the_pixel_limit_is_accepted(client, auth_headers, monkeypat
 def test_one_pixel_over_the_limit_is_refused(client, auth_headers, monkeypatch):
     monkeypatch.setattr(settings, "MAX_IMAGE_PIXELS", 300 * 300 - 1)
     assert _upload(client, auth_headers, _png(300, 300)).status_code == 400
+
+
+# -- Demo budget on the expensive routes ---------------------------------------------
+@pytest.fixture
+def fresh_demo_budget(monkeypatch):
+    """Every test starts with an empty demo budget (counts live in memory here: no Redis)."""
+    monkeypatch.setattr("src.api.rate_limits._memory", {})
+
+
+def _batch(n: int) -> list:
+    return [("files", (f"img{i}.png", _png(64, 64), "image/png")) for i in range(n)]
+
+
+DEMO = {"X-API-Key": settings.DEMO_API_KEY}
+
+
+def test_a_demo_batch_costs_one_per_image(client, fresh_demo_budget, monkeypatch):
+    """
+    The bypass: a batch used to cost 1, however many images it carried.
+    With a budget of 5, a batch of 4 fits, and then 2 more images don't.
+    """
+    monkeypatch.setattr(settings, "DEMO_RATE_LIMIT_PER_MIN", 5)
+    url = "/v1/inference/predict-batch"
+    assert client.post(url, files=_batch(4), headers=DEMO).status_code == 200
+    assert client.post(url, files=_batch(2), headers=DEMO).status_code == 429
+
+
+def test_a_demo_batch_that_exactly_fills_the_budget_passes(
+    client, fresh_demo_budget, monkeypatch
+):
+    monkeypatch.setattr(settings, "DEMO_RATE_LIMIT_PER_MIN", 5)
+    r = client.post("/v1/inference/predict-batch", files=_batch(5), headers=DEMO)
+    assert r.status_code == 200
+
+
+def test_a_real_key_batch_is_not_counted(
+    client, auth_headers, fresh_demo_budget, monkeypatch
+):
+    monkeypatch.setattr(settings, "DEMO_RATE_LIMIT_PER_MIN", 5)
+    url = "/v1/inference/predict-batch"
+    for _ in range(3):
+        r = client.post(url, files=_batch(5), headers=auth_headers)
+        assert r.status_code == 200
+
+
+def test_demo_explain_has_its_own_tighter_budget(client, fresh_demo_budget):
+    """GradCAM is the expensive path: the demo gets DEMO_EXPLAIN_PER_MIN of it, then 429."""
+    client.app.state.explainability_service = FakeExplainer()
+    image = ("x.png", _png(64, 64), "image/png")
+
+    for _ in range(settings.DEMO_EXPLAIN_PER_MIN):
+        r = client.post("/v1/inference/explain", files={"file": image}, headers=DEMO)
+        assert r.status_code == 200
+    r = client.post("/v1/inference/explain", files={"file": image}, headers=DEMO)
+    assert r.status_code == 429
+
+    # the explain budget is its own: plain predictions still go through
+    r = client.post("/v1/inference/predict", files={"file": image}, headers=DEMO)
+    assert r.status_code == 200

@@ -28,7 +28,7 @@ from src.api.deps import (
     get_inference_service,
     verify_public_key,
 )
-from src.api.rate_limits import demo_limit
+from src.api.rate_limits import charge_demo, demo_limit
 from src.config import settings
 from src.core.exceptions import InvalidImageFormatError
 from src.infra.database import AsyncSessionLocal
@@ -150,6 +150,7 @@ async def predict_batch(
     background_tasks: BackgroundTasks,
     files: list[UploadFile] = File(...),
     service: InferenceService = Depends(get_inference_service),
+    api_key: str = Depends(verify_public_key),
 ):
     """
     Processes a batch of image files concurrently, validating each and executing ONNX inference.
@@ -162,6 +163,10 @@ async def predict_batch(
     # over the limit: score the first MAX_BATCH_SIZE images instead of rejecting the whole batch
     if len(files) > settings.MAX_BATCH_SIZE:
         files = files[: settings.MAX_BATCH_SIZE]
+
+    # The demo budget counts images, not requests. The router already counted this request once, so the rest of
+    # the batch costs len(files) - 1 more.
+    await charge_demo(request, api_key, "inference", cost=len(files) - 1)
 
     async def process_one(f: UploadFile) -> dict:
         try:
@@ -211,6 +216,8 @@ async def predict_batch(
     response_model=ExplainResponse,
     status_code=status.HTTP_200_OK,
     summary="Classify image and return GradCAM heatmap",
+    # its own tighter demo budget on top of the shared inference
+    dependencies=[Depends(demo_limit("explain", settings.DEMO_EXPLAIN_PER_MIN))],
     description=(
         "Runs the full inference pipeline and generates a GradCAM heatmap "
         "showing which regions influenced the decision. "
@@ -221,6 +228,7 @@ async def predict_batch(
         400: {"description": "Unsupported image format"},
         401: {"description": "Invalid or missing API key"},
         413: {"description": "File exceeds size limit"},
+        429: {"description": "Demo rate limit reached"},
         500: {"description": "GradCAM or model failure"},
     },
 )
@@ -275,7 +283,7 @@ async def _read_and_validate(
     1. Reads at most MAX_UPLOAD_SIZE_MB + 1 bytes: a huge upload is rejected (413) without loading it all
     2. Checks the real file type from its bytes (python magic) because names and headers can mislead
     3. Rejects images smaller than MIN_IMAGE_DIMENSION in either width or height, because they are too small to judge reliably
-    and images over MAX_IMAGE_PIXELS because decoding them could exhaust the server's memo, No pixel is decoded yet.
+    and images over MAX_IMAGE_PIXELS because decoding them could exhaust the server's memory. No pixel is decoded yet.
     4. Strips any path from the filename, so names like "../../x.png" are harmless. Returns a sanitized name
 
     Returns:

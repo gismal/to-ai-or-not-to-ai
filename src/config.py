@@ -15,6 +15,9 @@ class Settings(BaseSettings):
 
     # Demo limit per IP for demo key
     DEMO_RATE_LIMIT_PER_MIN: int = 30
+    # /explain runs GradCAM on torch: several times the work of /predict, so the demo gets less of it.
+    # It still counts against the 30 above as well.
+    DEMO_EXPLAIN_PER_MIN: int = 10
 
     # Per IP on /predict endpoint only
     PREDICT_RATE_LIMIT: str = "5/seconds"
