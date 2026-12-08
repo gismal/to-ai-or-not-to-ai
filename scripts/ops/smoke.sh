@@ -2,9 +2,9 @@
 # Post-deploy smoke test: does the deployed service do its main jobs, and do its safeguards hold?
 #
 # Usage:
-#   scripts/smoke.sh https://to-ai-or-not-to-ai.onrender.com
-#   AON_API_KEY=... scripts/smoke.sh https://to-ai-or-not-to-ai.onrender.com   # also checks the real key
-#   scripts/smoke.sh http://localhost:8000 --rate-limit                # also proves the demo limit
+#   scripts/ops/smoke.sh https://to-ai-or-not-to-ai.onrender.com
+#   AON_API_KEY=... scripts/ops/smoke.sh https://to-ai-or-not-to-ai.onrender.com   # also checks the real key
+#   scripts/ops/smoke.sh http://localhost:8000 --rate-limit                # also proves the demo limit
 #
 # Environment: DEMO_KEY (default demo-public), AON_API_KEY (real key, optional),
 #              SAMPLE_IMAGE (a .jpg or .png to upload; a small built-in JPEG otherwise),

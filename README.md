@@ -344,7 +344,7 @@ make rebuild   → docker compose build --no-cache api worker
 make logs      → docker compose logs -f api worker
 make check     → lint typecheck test
 make ps        → docker compose ps
-make smoke     → @scripts/smoke.sh $(or $(URL),http://localhost:8000)
+make smoke     → @scripts/ops/smoke.sh $(or $(URL),http://localhost:8000)
 make clean     → docker compose down -v --remove-orphans
 
 ```
@@ -379,13 +379,17 @@ to-ai-or-not-to-ai/
 │   └── main.py              # App startup and wiring
 ├── scripts/
 │   ├── training/            # Training package: data, model, phases, export
-│   ├── train.py             # Training entry point
 │   ├── train_config.py      # Hyperparameters and dataset list
+│   └── ops/                 # Tools around the product, not part of it
+│       ├── smoke.sh              # Post-deploy checks
+│       └── store_screenshots.py  # Chrome Web Store screenshots list
 │   ├── smoke.sh             # Post-deploy checks
 │   └── store_screenshots.py # Chrome Web Store screenshots
 ├── tests/
-│   ├── unit/                # Pure logic: thresholds, cache, familiarity, auth
-│   └── integration/         # API, database, drift, feedback votes
+│   ├── unit/                # Serving logic: thresholds, cache, auth, rate limits
+│   ├── integration/         # API, database, drift, feedback votes
+│   ├── training/            # The training pipeline, and its contract with serving
+│   └── extension/           # Browser tests for the Chrome extension (Playwright) feedback votes
 ├── models/                  # ONNX model, PyTorch checkpoint, familiarity stats, metadata
 ├── migrations/              # Alembic database migrations
 ├── notebooks/               # Kaggle notebooks: full training run, familiarity measurement

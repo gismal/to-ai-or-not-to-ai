@@ -60,4 +60,4 @@ clean: ## Remove containers AND volumes (deletes local database data)
 	docker compose down -v --remove-orphans
 
 smoke: ## Post-deploy checks (make smoke URL=https://... for another host)
-	@scripts/smoke.sh $(or $(URL),http://localhost:8000)
+	@scripts/ops/smoke.sh $(or $(URL),http://localhost:8000)
