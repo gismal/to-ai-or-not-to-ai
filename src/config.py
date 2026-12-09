@@ -48,7 +48,6 @@ class Settings(BaseSettings):
     DEBUG: bool = False
 
     # Security
-    GRAFANA_PASSWORD: SecretStr = SecretStr("admin")
     # Render sets this to the site's own address
     ALLOWED_ORIGINS: list[str] = [
         "http://localhost:8000",

@@ -10,7 +10,6 @@ Two key scopes:
 
 import secrets
 from collections.abc import AsyncGenerator
-from typing import Annotated
 
 from arq import ArqRedis
 from fastapi import Depends, HTTPException, Request, Security, status
@@ -84,9 +83,6 @@ async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
         except Exception:
             await session.rollback()
             raise
-
-
-SessionDep = Annotated[AsyncSession, Depends(get_db_session)]
 
 
 # -- Shared services from the application state ------------------------------
