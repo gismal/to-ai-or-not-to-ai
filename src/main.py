@@ -1,7 +1,13 @@
 """
-The core of the application: startup wiring, routers, middleware, error handlers and static frontend
+The core of the application. Responsible from:
+    1. startup wiring,
+    2. routers,
+    3. middleware,
+    4. error handlers
+    5. static frontend
 """
 
+import re
 import uuid
 from contextlib import asynccontextmanager
 
@@ -145,17 +151,25 @@ async def privacy():
     return FileResponse("frontend/privacy.html")
 
 
+# list of the allowed characters
+_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+
 @app.middleware("http")
 async def request_id_middleware(request: Request, call_next):
     """
     Every request gets an ID or keeps the caller's X-Request-ID. That will be added to every log line,
     so one request can be traced end to end
     """
-    request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
+    incoming = request.headers.get("X-Request-ID", "")
+    request_id = incoming if _REQUEST_ID.fullmatch(incoming) else str(uuid.uuid4())
     token = request_id_ctx.set(request_id)
-    response = await call_next(request)
+    try:
+        response = await call_next(request)
+    finally:
+        # undo if fails. next requests must not inherit this ID
+        request_id_ctx.reset(token)
     response.headers["X-Request-ID"] = request_id
-    request_id_ctx.reset(token)
     return response
 
 

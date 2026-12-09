@@ -489,3 +489,25 @@ def test_invalid_request_data_answers_with_detail(client, auth_headers):
     r = client.post("/v1/feedback/", json={"filename": 42}, headers=auth_headers)
     assert r.status_code == 422
     assert "detail" in r.json()
+
+
+# -- Request IDs -------------------------------------------------------------------------
+def test_a_plain_request_id_is_kept(client):
+    r = client.get("/", headers={"X-Request-ID": "trace-42_a.b"})
+    assert r.headers["X-Request-ID"] == "trace-42_a.b"
+
+
+@pytest.mark.parametrize(
+    "bad_id",
+    ["x" * 65, "two words", 'quote"inside', "{json:1}"],
+    ids=["too-long", "space", "quote", "braces"],
+)
+def test_an_odd_request_id_is_replaced(client, bad_id):
+    """Only short, plain IDs reach the logs; anything else gets a fresh UUID."""
+    r = client.get("/", headers={"X-Request-ID": bad_id})
+    assert r.headers["X-Request-ID"] != bad_id
+    assert len(r.headers["X-Request-ID"]) == 36  # a fresh UUID
+
+
+def test_a_request_without_an_id_gets_one(client):
+    assert len(client.get("/").headers["X-Request-ID"]) == 36
