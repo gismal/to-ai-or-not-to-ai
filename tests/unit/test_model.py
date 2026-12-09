@@ -15,6 +15,8 @@ from prometheus_client import REGISTRY
 
 from scripts.training.data import get_transforms
 from src.core.enums import InferenceStatus, PredictionLabel
+from src.core.exceptions import ModelInferenceError
+from src.ml.explainer import ExplainabilityService
 from src.ml.familiarity import FamiliarityCheck
 from src.ml.predictor import _preprocess
 from src.services.cache_service import CacheService
@@ -296,3 +298,38 @@ def test_serving_preprocessing_matches_training():
 
     assert error is None
     np.testing.assert_allclose(served, trained, atol=1e-5)
+
+
+# -- Explain latency metric ----------------------------------------------------------
+def _explain_count() -> float:
+    return (
+        REGISTRY.get_sample_value("ai_detector_explain_duration_seconds_count") or 0.0
+    )
+
+
+def _explainer_without_weights(run):
+    """An ExplainabilityService that skips loading the checkpoint: only explain() is under test."""
+    explainer = ExplainabilityService.__new__(ExplainabilityService)
+    explainer._run_gradcam = run
+    return explainer
+
+
+async def test_a_heatmap_is_timed_in_the_explain_histogram():
+    """The Grafana panel for /explain latency reads this histogram: it must get a sample per heatmap."""
+    explainer = _explainer_without_weights(lambda image_bytes: "heatmap")
+    before = _explain_count()
+
+    assert await explainer.explain(b"img", "x.png") == "heatmap"
+    assert _explain_count() == before + 1
+
+
+async def test_a_failed_heatmap_is_not_timed():
+    def broken(image_bytes):
+        raise RuntimeError("boom")
+
+    explainer = _explainer_without_weights(broken)
+    before = _explain_count()
+
+    with pytest.raises(ModelInferenceError):
+        await explainer.explain(b"img", "x.png")
+    assert _explain_count() == before

@@ -8,6 +8,7 @@ this module only draws where the model looked.
 import asyncio
 import base64
 import io
+import time
 from pathlib import Path
 
 import cv2
@@ -20,6 +21,7 @@ from torch import nn
 from torchvision import models
 
 from src.core.exceptions import ModelInferenceError
+from src.infra.metrics import EXPLAIN_HISTOGRAM
 from src.logger import logger
 from src.ml.base import BaseMLEngine
 from src.ml.predictor import _MEAN, _STD, _resize
@@ -122,8 +124,12 @@ class ExplainabilityService(BaseMLEngine):
             ModelInferenceError: If GradCAM fails for any reason
         """
         try:
+            start = time.perf_counter()
             # GradCAM is CPU-heavy, keep away from the event loop
-            return await asyncio.to_thread(self._run_gradcam, image_bytes)
+            heatmap = await asyncio.to_thread(self._run_gradcam, image_bytes)
+            # only successful runs. fails would drag the latency chart down
+            EXPLAIN_HISTOGRAM.observe(time.perf_counter() - start)
+            return heatmap
         except Exception as e:
             logger.error(f"GradCAM failed for {filename}: {e}", exc_info=True)
             raise ModelInferenceError(f"Explainability pipeline failed: {e}")
