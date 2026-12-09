@@ -132,4 +132,4 @@ class ExplainabilityService(BaseMLEngine):
             return heatmap
         except Exception as e:
             logger.error(f"GradCAM failed for {filename}: {e}", exc_info=True)
-            raise ModelInferenceError(f"Explainability pipeline failed: {e}")
+            raise ModelInferenceError("Explainability pipeline failed") from e

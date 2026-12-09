@@ -188,9 +188,11 @@ async def invalid_image_handler(request: Request, exc: InvalidImageFormatError):
 
 @app.exception_handler(ModelInferenceError)
 async def model_error_handler(request: Request, exc: ModelInferenceError):
-    """Handles model inference errors"""
-    logger.error(f"Model Inference Error: {exc}")
-    return JSONResponse(status_code=500, content={"detail": f"Model Error: {exc!s}"})
+    """The model failed: the details go to the log, the client gets a plain message."""
+    logger.error(f"Model Inference Error: {exc}", exc_info=exc)
+    return JSONResponse(
+        status_code=500, content={"detail": "The model could not process this image."}
+    )
 
 
 @app.exception_handler(RequestValidationError)
@@ -202,7 +204,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content={
-            "details": "Invalid request data submitted",
+            "detail": "Invalid request data submitted",
             "errors": exc.errors(),
         },
     )
@@ -213,7 +215,7 @@ async def database_error_handler(request: Request, exc: DatabaseError):
     """
     Database errors: 500 with a generic message
     """
-    logger.error(f"Database error: {exc} — Endpoint: {request.url.path}")
+    logger.error(f"Database error: {exc} — Endpoint: {request.url.path}", exc_info=exc)
     return JSONResponse(
         status_code=500, content={"detail": "A database error occurred."}
     )
@@ -224,7 +226,9 @@ async def global_exception_handler(request: Request, exc: Exception):
     """
     Anything unexpected: 500 with generic message; the details go to the log only
     """
-    logger.error(f"Unexpected system error: {exc!s} - Endpoint: {request.url.path}")
+    logger.error(
+        f"Unexpected system error: {exc!s} - Endpoint: {request.url.path}", exc_info=exc
+    )
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={"detail": "Unexpected error occurred"},
