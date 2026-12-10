@@ -1,7 +1,13 @@
 """
-The core of the application: startup wiring, routers, middleware, error handlers and static frontend
+The core of the application. Responsible from:
+    1. startup wiring,
+    2. routers,
+    3. middleware,
+    4. error handlers
+    5. static frontend
 """
 
+import re
 import uuid
 from contextlib import asynccontextmanager
 
@@ -145,17 +151,25 @@ async def privacy():
     return FileResponse("frontend/privacy.html")
 
 
+# list of the allowed characters
+_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+
 @app.middleware("http")
 async def request_id_middleware(request: Request, call_next):
     """
     Every request gets an ID or keeps the caller's X-Request-ID. That will be added to every log line,
     so one request can be traced end to end
     """
-    request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
+    incoming = request.headers.get("X-Request-ID", "")
+    request_id = incoming if _REQUEST_ID.fullmatch(incoming) else str(uuid.uuid4())
     token = request_id_ctx.set(request_id)
-    response = await call_next(request)
+    try:
+        response = await call_next(request)
+    finally:
+        # undo if fails. next requests must not inherit this ID
+        request_id_ctx.reset(token)
     response.headers["X-Request-ID"] = request_id
-    request_id_ctx.reset(token)
     return response
 
 
@@ -188,9 +202,11 @@ async def invalid_image_handler(request: Request, exc: InvalidImageFormatError):
 
 @app.exception_handler(ModelInferenceError)
 async def model_error_handler(request: Request, exc: ModelInferenceError):
-    """Handles model inference errors"""
-    logger.error(f"Model Inference Error: {exc}")
-    return JSONResponse(status_code=500, content={"detail": f"Model Error: {exc!s}"})
+    """The model failed: the details go to the log, the client gets a plain message."""
+    logger.error(f"Model Inference Error: {exc}", exc_info=exc)
+    return JSONResponse(
+        status_code=500, content={"detail": "The model could not process this image."}
+    )
 
 
 @app.exception_handler(RequestValidationError)
@@ -202,7 +218,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content={
-            "details": "Invalid request data submitted",
+            "detail": "Invalid request data submitted",
             "errors": exc.errors(),
         },
     )
@@ -213,7 +229,7 @@ async def database_error_handler(request: Request, exc: DatabaseError):
     """
     Database errors: 500 with a generic message
     """
-    logger.error(f"Database error: {exc} — Endpoint: {request.url.path}")
+    logger.error(f"Database error: {exc} — Endpoint: {request.url.path}", exc_info=exc)
     return JSONResponse(
         status_code=500, content={"detail": "A database error occurred."}
     )
@@ -224,7 +240,9 @@ async def global_exception_handler(request: Request, exc: Exception):
     """
     Anything unexpected: 500 with generic message; the details go to the log only
     """
-    logger.error(f"Unexpected system error: {exc!s} - Endpoint: {request.url.path}")
+    logger.error(
+        f"Unexpected system error: {exc!s} - Endpoint: {request.url.path}", exc_info=exc
+    )
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={"detail": "Unexpected error occurred"},

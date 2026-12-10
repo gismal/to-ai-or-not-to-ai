@@ -142,9 +142,8 @@ class InferenceService:
         # Familiarity: always measured and counted; only changes the verdict when enforced.
         # Shadow mode by default: docs/ENGINEERING-DECISIONS.md#a-familiarity-check-that-ships-switched-off
         familiar = None
-        features = getattr(result, "features", None)
-        if self.familiarity is not None and features is not None:
-            looks_familiar = not self.familiarity.is_unfamiliar(features)
+        if self.familiarity is not None and result.features is not None:
+            looks_familiar = not self.familiarity.is_unfamiliar(result.features)
             FAMILIARITY_COUNTER.labels(
                 result="familiar" if looks_familiar else "unfamiliar"
             ).inc()

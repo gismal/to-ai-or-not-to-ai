@@ -333,3 +333,15 @@ async def test_a_failed_heatmap_is_not_timed():
     with pytest.raises(ModelInferenceError):
         await explainer.explain(b"img", "x.png")
     assert _explain_count() == before
+
+
+async def test_a_failed_heatmap_keeps_its_cause_out_of_the_message():
+    """The cause is chained for the log (raise ... from e); the message itself stays generic."""
+
+    def broken(image_bytes):
+        raise RuntimeError("/internal/path/to/checkpoint.pt")
+
+    with pytest.raises(ModelInferenceError) as caught:
+        await _explainer_without_weights(broken).explain(b"img", "x.png")
+    assert "checkpoint.pt" not in str(caught.value)
+    assert isinstance(caught.value.__cause__, RuntimeError)

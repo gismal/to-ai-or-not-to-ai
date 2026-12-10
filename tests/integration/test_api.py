@@ -227,6 +227,8 @@ def test_predict_model_error(client, auth_headers):
 
     response = client.post("/v1/inference/predict", files=files, headers=auth_headers)
     assert response.status_code == 500
+    # the internal message stays in the log, never in the answer
+    assert "Mocked inference crash" not in response.text
 
 
 @pytest.mark.parametrize("bad_key", ["", "wrong_key_123", "   "])
@@ -465,3 +467,47 @@ def test_demo_explain_has_its_own_tighter_budget(client, fresh_demo_budget):
     # the explain budget is its own: plain predictions still go through
     r = client.post("/v1/inference/predict", files={"file": image}, headers=DEMO)
     assert r.status_code == 200
+
+
+# -- What the client sees when something goes wrong ----------------------------------
+def test_a_batch_item_that_crashes_does_not_leak_the_error(client, auth_headers):
+    """An unexpected error inside one batch item: the item fails, its internals stay in the log."""
+    crashing = AsyncMock()
+    crashing.predict.side_effect = RuntimeError("/app/models/secret.onnx exploded")
+    client.app.state.inference_service = crashing
+
+    r = client.post(
+        "/v1/inference/predict-batch", files=_batch(1), headers=auth_headers
+    )
+    item = r.json()["predictions"][0]
+    assert item["status"] == "FAILED"
+    assert "secret.onnx" not in item["error"]
+
+
+def test_invalid_request_data_answers_with_detail(client, auth_headers):
+    """Every error answer uses the key "detail", as FastAPI's own errors do."""
+    r = client.post("/v1/feedback/", json={"filename": 42}, headers=auth_headers)
+    assert r.status_code == 422
+    assert "detail" in r.json()
+
+
+# -- Request IDs -------------------------------------------------------------------------
+def test_a_plain_request_id_is_kept(client):
+    r = client.get("/", headers={"X-Request-ID": "trace-42_a.b"})
+    assert r.headers["X-Request-ID"] == "trace-42_a.b"
+
+
+@pytest.mark.parametrize(
+    "bad_id",
+    ["x" * 65, "two words", 'quote"inside', "{json:1}"],
+    ids=["too-long", "space", "quote", "braces"],
+)
+def test_an_odd_request_id_is_replaced(client, bad_id):
+    """Only short, plain IDs reach the logs; anything else gets a fresh UUID."""
+    r = client.get("/", headers={"X-Request-ID": bad_id})
+    assert r.headers["X-Request-ID"] != bad_id
+    assert len(r.headers["X-Request-ID"]) == 36  # a fresh UUID
+
+
+def test_a_request_without_an_id_gets_one(client):
+    assert len(client.get("/").headers["X-Request-ID"]) == 36

@@ -40,11 +40,6 @@ class Settings(BaseSettings):
     MIN_IMAGE_DIMENSION: int = 32
     MAX_IMAGE_PIXELS: int = 25_000_000  # Why 25 million? It's 25 megapixels. A phone photo is about 12 MP, so real photos pass easily.
 
-    # Cache
-    CACHE_TTL_SECONDS: int = 86_400
-
-    MLFLOW_URI: str = "http://mlflow:5000"
-
     # Infrastructure
     DATABASE_URL: str
     REDIS_URL: str = "none"
@@ -53,12 +48,10 @@ class Settings(BaseSettings):
     DEBUG: bool = False
 
     # Security
-    GRAFANA_PASSWORD: SecretStr = SecretStr("admin")
     # Render sets this to the site's own address
     ALLOWED_ORIGINS: list[str] = [
         "http://localhost:8000",
         "http://localhost:3000",
-        "chrome-extension://*",
     ]
 
     model_config = SettingsConfigDict(

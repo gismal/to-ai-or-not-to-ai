@@ -338,7 +338,7 @@ def main(argv=None) -> None:
     except ImportError:
         raise SystemExit(
             "Run: pip install -U playwright pillow && playwright install chromium"
-        )
+        ) from None
 
     made = []
     with sync_playwright() as p:

@@ -195,7 +195,11 @@ async def predict_batch(
             logger.error(
                 f"Batch item failed unexpectedly ({f.filename}): {exc}", exc_info=True
             )
-            return {"filename": f.filename, "error": str(exc), "status": "FAILED"}
+            return {
+                "filename": f.filename,
+                "error": "This image can't be processed",
+                "status": "FAILED",
+            }
 
     # Process all files concurrently and gather results
     results = await asyncio.gather(*[process_one(f) for f in files])
