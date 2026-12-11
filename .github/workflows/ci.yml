@@ -85,7 +85,7 @@ jobs:
           cache-dependency-path: 'requirements/extension-test.txt'
 
       - name: Cache Playwright browsers
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ hashFiles('requirements/extension-test.txt') }}
