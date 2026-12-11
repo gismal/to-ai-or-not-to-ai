@@ -6,9 +6,11 @@ behaves as expected under various scenarios, including successful operations, va
 """
 
 import io
+import json
 import struct
 import time
 import zlib
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -418,7 +420,7 @@ def fresh_demo_budget(monkeypatch):
 
 
 def _batch(n: int) -> list:
-    return [("files", (f"img{i}.png", _png(64, 64), "image/png")) for i in range(n)]
+    return [("files", (f"img{i}.png", _png(128, 128), "image/png")) for i in range(n)]
 
 
 DEMO = {"X-API-Key": settings.DEMO_API_KEY}
@@ -456,7 +458,7 @@ def test_a_real_key_batch_is_not_counted(
 def test_demo_explain_has_its_own_tighter_budget(client, fresh_demo_budget):
     """GradCAM is the expensive path: the demo gets DEMO_EXPLAIN_PER_MIN of it, then 429."""
     client.app.state.explainability_service = FakeExplainer()
-    image = ("x.png", _png(64, 64), "image/png")
+    image = ("x.png", _png(128, 128), "image/png")
 
     for _ in range(settings.DEMO_EXPLAIN_PER_MIN):
         r = client.post("/v1/inference/explain", files={"file": image}, headers=DEMO)
@@ -511,3 +513,25 @@ def test_an_odd_request_id_is_replaced(client, bad_id):
 
 def test_a_request_without_an_id_gets_one(client):
     assert len(client.get("/").headers["X-Request-ID"]) == 36
+
+
+# -- Smallest accepted image ---------------------------------------------------------
+def test_an_image_one_pixel_under_the_minimum_is_refused(client, auth_headers):
+    side = settings.MIN_IMAGE_DIMENSION - 1
+    r = _upload(client, auth_headers, _png(side, side + 50))
+    assert r.status_code == 400
+    assert "too small" in r.json()["detail"].lower()
+
+
+def test_an_image_exactly_at_the_minimum_is_accepted(client, auth_headers):
+    side = settings.MIN_IMAGE_DIMENSION
+    assert _upload(client, auth_headers, _png(side, side)).status_code == 200
+
+
+def test_the_minimum_matches_the_training_data():
+    """
+    Serving must not accept smaller images than the model was trained on.
+    If a retrained model changes min_side, this fails until the setting follows.
+    """
+    metadata = json.loads(Path("models/metadata.json").read_text())
+    assert settings.MIN_IMAGE_DIMENSION == metadata["provenance"]["min_side"]
