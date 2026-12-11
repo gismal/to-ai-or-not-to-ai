@@ -13,10 +13,10 @@ class Settings(BaseSettings):
     API_KEY: SecretStr
     DEMO_API_KEY: str = "demo-public"
 
-    # Demo limit per IP for demo key
-    DEMO_RATE_LIMIT_PER_MIN: int = 30
+    # Demo limit per IP for demo key. Images per minute
+    DEMO_RATE_LIMIT_PER_MIN: int = 20
     # /explain runs GradCAM on torch: several times the work of /predict, so the demo gets less of it.
-    # It still counts against the 30 above as well.
+    # It still counts against the 20 above as well.
     DEMO_EXPLAIN_PER_MIN: int = 10
 
     # Per IP on /predict endpoint only
