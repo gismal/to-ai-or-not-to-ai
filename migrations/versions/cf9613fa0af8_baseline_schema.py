@@ -230,4 +230,12 @@ def downgrade() -> None:
         batch_op.drop_index(batch_op.f("ix_api_keys_id"))
 
     op.drop_table("api_keys")
-    # ### end Alembic commands ###
+    if op.get_bind().dialect.name == "postgresql":
+        for enum_type in (
+            "predictionlabel",
+            "feedbacklabel",
+            "errortype",
+            "taskstatus",
+            "apikeytier",
+        ):
+            op.execute(f"DROP TYPE IF EXISTS {enum_type}")
