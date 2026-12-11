@@ -140,7 +140,10 @@ async function analyze(imageUrl, { apiKey, apiUrl, mode }) {
     const res = await fetch(`${apiUrl}/v1/inference/${mode === 'explain' ? 'explain' : 'predict'}`, {
       method: 'POST', headers: { 'X-API-Key': apiKey }, body: form, signal: ctrl.signal,
     });
-    if (!res.ok) throw Object.assign(new Error('http'), { status: res.status });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));     // the server's reason, when it gives one
+      throw Object.assign(new Error('http'), { status: res.status, detail: body?.detail });
+    }
     return await res.json();
   } finally {
     clearTimeout(timer);
@@ -167,8 +170,11 @@ function friendly(err) {
     400: 'Unsupported or unreadable image.',
     401: 'The key was refused. Check it in the extension popup.',
     413: 'The image is too large.',
-    429: 'Rate limit reached. Wait a moment and try again.',
+    429: 'Rate limit reached. Wait a moment, or switch to Fast mode in the popup.',
+    500: 'The model stumbled on this image. Try another one.',
   };
+  // a 400 carries a reason written for people ("Image too small..."); other codes get our own wording
+  if (err.status === 400 && typeof err.detail === 'string') return err.detail;
   if (err.status) return byStatus[err.status] || `The server answered ${err.status}.`;
   if (err.imageStatus) return `Could not download the image (HTTP ${err.imageStatus}).`;
   if (err.name === 'AbortError') return 'The server took too long to answer. It may be waking up, so try again.';
