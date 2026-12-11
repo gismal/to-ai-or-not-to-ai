@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "To AI or Not to AI",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Camera or AI? One right-click, one honest verdict. No bluffing when it's unsure.",  "homepage_url": "https://to-ai-or-not-to-ai.onrender.com",
   "minimum_chrome_version": "102",
   "permissions": [
