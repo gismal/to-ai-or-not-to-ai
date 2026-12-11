@@ -24,3 +24,10 @@ class DatabaseError(AppError):
     Exception raised when a database operation fails.
     API handles this by returning a 500 Internal Server Error response.
     """
+
+
+class LabelExistsError(AppError):
+    """
+    Exception raised when a prediction already has a human label
+    The admin route turns it into 409 conflict
+    """

@@ -10,7 +10,6 @@ Two key scopes:
 
 import secrets
 from collections.abc import AsyncGenerator
-from typing import Annotated
 
 from arq import ArqRedis
 from fastapi import Depends, HTTPException, Request, Security, status
@@ -19,11 +18,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.config import settings
 from src.infra.database import AsyncSessionLocal
+from src.infra.model_info import current_model_info
 from src.logger import logger
 from src.ml.explainer import ExplainabilityService
 from src.repositories.feedback_repo import FeedbackRepository
+from src.repositories.label_repo import LabelRepository
 from src.repositories.prediction_log_repo import PredictionLogRepository
-from src.services.cache_service import CacheService
 from src.services.feedback_service import FeedbackService
 from src.services.inference_service import InferenceService
 from src.services.retrain_service import RetrainService
@@ -85,9 +85,6 @@ async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
             raise
 
 
-SessionDep = Annotated[AsyncSession, Depends(get_db_session)]
-
-
 # -- Shared services from the application state ------------------------------
 def get_inference_service(request: Request) -> InferenceService:
     """The InferenceService created once at startup."""
@@ -97,11 +94,6 @@ def get_inference_service(request: Request) -> InferenceService:
 def get_explainability_service(request: Request) -> ExplainabilityService:
     """The ExplainabilityService (GradCAM) created once at startup."""
     return request.app.state.explainability_service
-
-
-def get_cache_service(request: Request) -> CacheService:
-    """The CacheService created once at startup."""
-    return request.app.state.cache_service
 
 
 def get_arq_pool(request: Request) -> ArqRedis | None:
@@ -131,9 +123,22 @@ async def get_prediction_log_repository(
     return PredictionLogRepository(session)
 
 
-async def get_retrain_service(
+async def get_label_repository(
     session: AsyncSession = Depends(get_db_session),
+) -> LabelRepository:
+    """A LabelRepository bound to this request`s session"""
+    return LabelRepository(session)
+
+
+async def get_retrain_service(
+    request: Request,
+    votes: FeedbackRepository = Depends(get_feedback_repository),
     arq_pool: ArqRedis | None = Depends(get_arq_pool),
 ) -> RetrainService:
-    """A RetrainService for this request; arq_pool is None without Redis."""
-    return RetrainService(session, arq_pool)
+    """
+    A RetrainService for this request; arq_pool is None without Redis.
+    The training time comes from teh ModelInfo read once at startup, not from disk
+    """
+
+    trained_at = current_model_info(request).trained_at_utc()
+    return RetrainService(votes, arq_pool, trained_at)

@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from src.core.enums import ErrorType, FeedbackLabel, PredictionLabel
 from src.infra.database import Base
-from src.infra.models.feedback_item import FeedbackItem
+from src.infra.tables.feedback_item import FeedbackItem
 from src.repositories.feedback_repo import FeedbackRepository
 from src.schemas.feedback import FeedbackCreateRequest
 
@@ -98,7 +98,7 @@ async def test_repeat_votes_are_saved_for_every_client(
     repo = FeedbackRepository(session)
     await _vote(repo, FeedbackLabel.REAL, client=client)
     await _vote(repo, FeedbackLabel.AI_GENERATED, client=client)
-    assert len(await repo.get_recent_errors()) == 2
+    assert len(await repo.list_recent()) == 2
 
 
 async def test_the_latest_vote_is_returned_for_a_filename(

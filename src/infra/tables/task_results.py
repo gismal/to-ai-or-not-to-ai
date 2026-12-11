@@ -30,8 +30,9 @@ class TaskResult(Base):
         default=lambda: datetime.now(UTC).replace(tzinfo=None),
         index=True,
     )
+    # TaskResultRepository will set it when it's done
     completed_at = Column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(UTC).replace(tzinfo=None),
+        nullable=True,
         index=True,
-    )  # populated on finish
+    )

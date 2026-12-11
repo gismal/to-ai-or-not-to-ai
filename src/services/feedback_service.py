@@ -3,10 +3,26 @@ Turns a user's vote into error type and stores
 Voting is purely optional, so the votes show how happy the voters are, not how accurate the model is.
 """
 
+from typing import Protocol
+
 from src.core.enums import ErrorType, FeedbackLabel, PredictionLabel
+from src.infra.tables.feedback_item import FeedbackItem
 from src.logger import logger
-from src.repositories.feedback_repo import FeedbackRepository
 from src.schemas.feedback import FeedbackCreateRequest
+
+
+class FeedbackStore(Protocol):
+    """What FeedbackService needs: somewhere to save a vote. FeedbackRepository fits, and so can a test fake."""
+
+    async def create_feedback(
+        self,
+        filename: str,
+        model_prediction: PredictionLabel,
+        confidence: float,
+        user_correction: FeedbackLabel,
+        error_type: ErrorType,
+        client_source: str = "API_v1",
+    ) -> FeedbackItem: ...
 
 
 class FeedbackService:
@@ -14,7 +30,7 @@ class FeedbackService:
     Saves user votes, each tagged with what kind of mistake (if any) it reports
     """
 
-    def __init__(self, repo: FeedbackRepository) -> None:
+    def __init__(self, repo: FeedbackStore) -> None:
         self.repo = repo
 
     async def register_feedback(self, payload: FeedbackCreateRequest) -> None:

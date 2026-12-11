@@ -5,10 +5,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>To AI or Not to AI, That's the Question</title>
-  <meta name="description" content="Camera or AI? Upload a photo for an honest verdict. No bluffing when it's unsure." />  <meta property="og:type" content="website" />
+    <meta name="description" content="Camera or AI? Upload a photo for an honest verdict. No bluffing when it's unsure." />
+  <meta property="og:type" content="website" />
   <meta property="og:title" content="To AI or Not to AI, That's the Question" />
-  <meta property="og:description" content="Five verdicts, a GradCAM heatmap, and an honest uncertainty zone." />
-  <meta property="og:description" content="Camera or AI? An honest verdict, a heatmap of where the model looked, and no bluffing when it's unsure." />  <meta property="og:image" content="https://to-ai-or-not-to-ai.onrender.com/static/og.png" />
+  <meta property="og:description" content="Camera or AI? An honest verdict, a heatmap of where the model looked, and no bluffing when it's unsure." />
+  <meta property="og:image" content="https://to-ai-or-not-to-ai.onrender.com/static/og.png" />
   <meta property="og:image:alt" content="To AI or Not to AI: an image detector with an honest uncertainty zone" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://to-ai-or-not-to-ai.onrender.com/static/og.png" />
@@ -571,6 +572,16 @@
     .btn-hint {
       opacity: .6;
       font-size: .85em
+    }
+
+    /* The playground reads one image at a time: say so when more were dropped */
+    .aside-note {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 14px;
+      color: var(--muted);
+      text-align: center;
+      margin: -8px 0 18px
     }
 
     /* Error + loader */
@@ -1527,9 +1538,9 @@
       400: 'Unsupported or unreadable image. Try a JPEG or PNG.',
       401: demo ? 'The demo key was refused. Please try again later.' : 'That key was not recognised.',
       413: 'The file is too large, even after resizing.',
-      429: demo ? 'The demo is catching its breath. Wait a moment, or add your own key for higher limits.'
-        : 'Rate limit reached. Wait a moment and try again.',
-    }[status] || `The server answered ${status}.`);
+      500: 'The model stumbled on this image. Try another one.',
+      429: demo ? 'The demo is catching its breath. Wait a moment, switch to Fast mode, or add your own key for higher limits.'
+     : 'Rate limit reached. Wait a moment and try again.',    }[status] || `The server answered ${status}.`);
 
     function formatFilename(name) {
       if (!name) return 'unknown.jpg';
@@ -1990,6 +2001,7 @@
       const [urlInput, setUrlInput] = useState('');
       const [round, setRound] = useState(0);
       const [feedback, setFeedback] = useState(null);       // null | 'agree' | 'disagree' | 'failed'
+      const [setAside, setSetAside] = useState(0);          // images dropped together with the one being read
       const [heroSeen, setHeroSeen] = useState(() => session.get('aon_hero') === '1');
       const [folio, setFolio] = useState(() => local.get('aon_folio') === '1');
       const [showSoliloquy, setShowSoliloquy] = useState(false);
@@ -2012,7 +2024,7 @@
         ctrl.current?.abort(); ctrl.current = null;
         clearInterval(timer.current); setLoading(false);
         setResult(null); setError(null); setErrCode(null); setPreview(null);
-        setElapsed('0.0'); setFeedback(null);
+        setElapsed('0.0'); setFeedback(null); setSetAside(0);
       };
       const reset = () => { clearState(); setShowUrl(false); setUrlInput(''); scrollToTool(); };
       const home = () => { clearState(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
@@ -2027,14 +2039,16 @@
       };
 
       const fail = (e) => {
-        if (e.status) { setError(httpMessage(e.status, usingDemo)); setErrCode(e.status); }
+        // a 400 carries a reason written for people ("Image too small..."); other codes get our own wording
+        if (e.status) { setError(e.status === 400 && typeof e.detail === 'string' ? e.detail : httpMessage(e.status, usingDemo)); setErrCode(e.status); }
         else if (e instanceof TypeError) { setError('Could not reach the server. It may be waking up, so try again in a moment.'); setErrCode(null); }
         else { setError(e.message); setErrCode(null); }
       };
 
-      const run = async (getFile) => {
+      const run = async (getFile, extra = 0) => {
         if (latest.current.loading) return;
         clearState(); setHeroSeen(true); session.set('aon_hero', '1');
+        setSetAside(extra);
         const controller = new AbortController();
         ctrl.current = controller;
         const { signal } = controller;
@@ -2048,7 +2062,10 @@
           const res = await fetch(`/v1/inference/${mode === 'explain' ? 'explain' : 'predict'}`, {
             method: 'POST', headers: { 'X-API-Key': apiKey.trim() }, body: form, signal,
           });
-          if (!res.ok) throw Object.assign(new Error('http'), { status: res.status });
+          if (!res.ok) {
+            const body = await res.json().catch(() => ({}));       // the server's reason, when it gives one
+            throw Object.assign(new Error('http'), { status: res.status, detail: body?.detail });
+          }
           const data = await res.json();
           if (signal.aborted) return;
           setResult(data);
@@ -2058,7 +2075,8 @@
           if (ctrl.current === controller) { ctrl.current = null; clearInterval(timer.current); setLoading(false); }
         }
       };
-      const runFiles = (files) => { if (files?.length) run(async () => files[0]); };
+      // One image at a time: the first is read, and the note below the verdict counts the rest
+      const runFiles = (files) => { if (files?.length) run(async () => files[0], files.length - 1); };
       const runFromUrl = (url) => { if (url?.trim()) run((signal) => fetchImage(url.trim(), signal)); };
 
       const submitFeedback = async (vote) => {
@@ -2258,6 +2276,11 @@
             {result && !loading && (
               <>
                 <div className="act-label">ACT IV · The Verdict</div>
+                {setAside > 0 && (
+                  <p className="aside-note" role="status">
+                    Only the first image was read · {setAside === 1 ? '1 other was' : `${setAside} others were`} set aside. One player upon the stage at a time.
+                  </p>
+                )}
                 <Verdict result={result} mode={mode} preview={preview} round={round}
                   feedback={feedback} onFeedback={submitFeedback} onExeunt={reset} />
               </>

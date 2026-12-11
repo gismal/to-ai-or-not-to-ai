@@ -1,4 +1,3 @@
-# Weekly checks for outdated or vulnerable dependencies. PRs go to dev, like every other change.
 version: 2
 updates:
   - package-ecosystem: "pip"
@@ -6,7 +5,7 @@ updates:
     target-branch: "dev"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
 
   - package-ecosystem: "github-actions"
     groups:
@@ -16,9 +15,11 @@ updates:
     target-branch: "dev"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 0
 
   - package-ecosystem: "docker"
     directory: "/"
     target-branch: "dev"
     schedule:
       interval: "monthly"
+    open-pull-requests-limit: 0

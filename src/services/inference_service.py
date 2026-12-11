@@ -25,7 +25,7 @@ class InferenceService:
     def __init__(
         self,
         predictor: ONNXPredictor,
-        cache: CacheService,
+        cache: CacheService | None,
         threshold: float,
         gray_area_margin: float = 0.35,
         familiarity: FamiliarityCheck | None = None,
@@ -142,9 +142,8 @@ class InferenceService:
         # Familiarity: always measured and counted; only changes the verdict when enforced.
         # Shadow mode by default: docs/ENGINEERING-DECISIONS.md#a-familiarity-check-that-ships-switched-off
         familiar = None
-        features = getattr(result, "features", None)
-        if self.familiarity is not None and features is not None:
-            looks_familiar = not self.familiarity.is_unfamiliar(features)
+        if self.familiarity is not None and result.features is not None:
+            looks_familiar = not self.familiarity.is_unfamiliar(result.features)
             FAMILIARITY_COUNTER.labels(
                 result="familiar" if looks_familiar else "unfamiliar"
             ).inc()
@@ -157,18 +156,19 @@ class InferenceService:
                         prediction = PredictionLabel.UNCERTAIN_LEANING_REAL
 
         # -- 4. Build response --------------------
-        response = {
-            "filename": filename,
-            "confidence": safe_confidence,
-            "prediction": prediction,
-            "status": InferenceStatus.SUCCESS,
-            "familiar": familiar,
-            "processing_time_ms": round((time.time() - start) * 1000, 2),
-            "cached": False,
-        }
+        response = PredictionResponse(
+            filename=filename,
+            confidence=safe_confidence,
+            prediction=prediction,
+            status=InferenceStatus.SUCCESS,
+            familiar=familiar,
+            processing_time_ms=round((time.time() - start) * 1000, 2),
+            cached=False,
+        )
 
         # -- 5. Cache the result ------------------------
         if self.cache is not None:
-            await self.cache.set(content_bytes, response)
+            # JSON-ready values, enums as their strings
+            await self.cache.set(content_bytes, response.model_dump(mode="json"))
 
-        return PredictionResponse(**response)  # type: ignore
+        return response

@@ -1,9 +1,9 @@
 # Training dependencies — Kaggle/local only, NOT in production container
 
 # ── Experiment Tracking ───────────────────────────────────────────────────────
-mlflow==3.14.0
-mlflow-skinny==3.14.0
-mlflow-tracing==3.14.0
+mlflow==3.18.0
+mlflow-skinny==3.18.0
+mlflow-tracing==3.18.0
 
 # ── ML Training ───────────────────────────────────────────────────────────────
 scikit-learn==1.9.0
@@ -15,7 +15,7 @@ pandas==2.3.3
 pyarrow==24.0.0
 
 # ── ONNX Export ───────────────────────────────────────────────────────────────
-onnx==1.21.0
+onnx==1.22.0
 onnxscript==0.7.2
 onnx-ir==0.2.1
 

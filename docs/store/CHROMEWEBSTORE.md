@@ -32,7 +32,7 @@ Camera or AI? One right-click, one honest verdict. No bluffing when it's unsure.
 To AI, or not to AI: that is the question.
 
 That sea view on the rental site. That listing's spotless living room. That profile photo that's just a little too perfect. Right-click the image and ask whether a camera took it or an AI made it.
- 
+
 To AI or Not to AI sends the image you choose to a detection model and shows its verdict in a small window. It would rather say "I'm not sure" than guess.
 
 THE CAST
@@ -65,10 +65,10 @@ WHAT IT WON'T PRETEND
 
 UNDER THE HOOD
 An open-source project: a deep-learning model behind a small web API, with an honest uncertainty zone and the model version stamped on every answer. The whole thing, from training to this extension, is on GitHub.
- 
+
 PRIVACY
 Only the images you choose are sent for analysis (or, with Passive Badge Mode on, large images on the pages you visit). The image itself is not stored on the server. A short log keeps the file name, the verdict and its confidence. Nothing is sold or used for advertising. Full policy: https://to-ai-or-not-to-ai.onrender.com/privacy
- 
+
 PERMISSIONS
 • Right-click menu: adds "Check with To AI or Not to AI" to images, and "Pick an image to check…" elsewhere on the page.
 • Current tab, only after you choose "Pick an image to check…": shows the picker so you can choose a photo.
@@ -77,7 +77,7 @@ PERMISSIONS
 SUPPORT AND SOURCE
 Questions, bugs and ideas: https://github.com/gismal/to-ai-or-not-to-ai/issues
 Web playground: https://to-ai-or-not-to-ai.onrender.com
- 
+
 WHAT'S NEW IN 1.4
 Some sites hide their photos behind invisible layers. Now a picker looks through them. Also new: site access is asked for only when it's needed, and a quill keeps you company while the server wakes up.
 
@@ -176,7 +176,7 @@ Not granted at install. It is requested at the moment it is needed, from a click
 https://to-ai-or-not-to-ai.onrender.com/privacy
 ```
 
---- 
+---
 
 ## 4. Distribution tab
 
@@ -193,10 +193,10 @@ https://to-ai-or-not-to-ai.onrender.com/privacy
 
 ## Before you press Submit
 
-- [ ] Production `/privacy` shows "December 2026" and "Check with To AI or Not to AI"
-- [ ] The ZIP has `manifest.json` at its root and loads unpacked without errors
-- [ ] At least one 1280×800 screenshot
-- [ ] The listing makes no claim the extension can't back up (no "100% accurate", no "detects any AI")
+- [x] Production `/privacy` shows "December 2026" and "Check with To AI or Not to AI"
+- [x] The ZIP has `manifest.json` at its root and loads unpacked without errors
+- [x] At least one 1280×800 screenshot
+- [x] The listing makes no claim the extension can't back up (no "100% accurate", no "detects any AI")
 - [x] feat/image-picker released to main; production /privacy shows the "Pick an image to check…" item
 - [x] Picker tested on Sahibinden, Hürriyet Emlak, Instagram and a normal site
 
@@ -209,7 +209,8 @@ https://to-ai-or-not-to-ai.onrender.com/privacy
 
 | Version | Date | Changes | Status |
 |---|---|---|---|
-| 1.4.0 | 2026-12-02 | First store submission: site access on demand, image picker for covered photos, quill loading screen, scope notes on the verdict | Draft |
+| 1.4.0 | 2026-12-02 | First store submission: site access on demand, image picker for covered photos, quill loading screen, scope notes on the verdict | Submitted 03.12.2026 |
+| 1.4.1 | 2026-12-11 | Clearer error messages: a refused image now says why (e.g. too small), the rate-limit message points to Fast mode, and a model failure gets a plain sentence | Submitted 11.12.2026 |
 
 ## Review notes
 

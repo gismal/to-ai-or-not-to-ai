@@ -6,9 +6,9 @@ Setup (once):
     pip install -U playwright pillow && playwright install chromium
 
 Run:
-    python scripts/store_screenshots.py                      # all four screenshots
-    python scripts/store_screenshots.py --only badges        # just one
-    python scripts/store_screenshots.py --only video         # playground demo (.webm)
+    python scripts/ops/store_screenshots.py                      # all four screenshots
+    python scripts/ops/store_screenshots.py --only badges        # just one
+    python scripts/ops/store_screenshots.py --only video         # playground demo (.webm)
 
 Put 4-6 images you own or that are free to use in docs/store/samples/ first.
 The API must be running; use a real key (AON_API_KEY) to avoid the demo rate limit.
@@ -338,7 +338,7 @@ def main(argv=None) -> None:
     except ImportError:
         raise SystemExit(
             "Run: pip install -U playwright pillow && playwright install chromium"
-        )
+        ) from None
 
     made = []
     with sync_playwright() as p:

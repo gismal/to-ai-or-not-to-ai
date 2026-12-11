@@ -15,6 +15,9 @@ class Settings(BaseSettings):
 
     # Demo limit per IP for demo key
     DEMO_RATE_LIMIT_PER_MIN: int = 30
+    # /explain runs GradCAM on torch: several times the work of /predict, so the demo gets less of it.
+    # It still counts against the 30 above as well.
+    DEMO_EXPLAIN_PER_MIN: int = 10
 
     # Per IP on /predict endpoint only
     PREDICT_RATE_LIMIT: str = "5/seconds"
@@ -34,12 +37,9 @@ class Settings(BaseSettings):
     # Upload limits
     MAX_UPLOAD_SIZE_MB: int = 10
     MAX_BATCH_SIZE: int = 10
-    MIN_IMAGE_DIMENSION: int = 32
-
-    # Cache
-    CACHE_TTL_SECONDS: int = 86_400
-
-    MLFLOW_URI: str = "http://mlflow:5000"
+    # the model was trained on images at least 128 px on each side
+    MIN_IMAGE_DIMENSION: int = 128
+    MAX_IMAGE_PIXELS: int = 25_000_000  # Why 25 million? It's 25 megapixels. A phone photo is about 12 MP, so real photos pass easily.
 
     # Infrastructure
     DATABASE_URL: str
@@ -49,12 +49,10 @@ class Settings(BaseSettings):
     DEBUG: bool = False
 
     # Security
-    GRAFANA_PASSWORD: SecretStr = SecretStr("admin")
     # Render sets this to the site's own address
     ALLOWED_ORIGINS: list[str] = [
         "http://localhost:8000",
         "http://localhost:3000",
-        "chrome-extension://*",
     ]
 
     model_config = SettingsConfigDict(
