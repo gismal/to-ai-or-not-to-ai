@@ -1,7 +1,7 @@
 *"That's the question."* — Shakespeare (probably would have asked this in 2026)
 **Camera or AI? One right-click, one honest verdict. No bluffing when it's unsure.**
 
-### [🔗 Live API Demo](https://to-ai-or-not-to-ai.onrender.com/) | [🔗 Chrome Extension](#)
+### [🔗 Live API Demo](https://to-ai-or-not-to-ai.onrender.com/) | [🔗 Chrome Extension](https://chromewebstore.google.com/detail/ilofiejdomcendcdpcomconmjlfdeapl)
 
 Have you ever wondered if a photo is real or AI generated in 2026? And if you suspected something was off, would you know exactly why? This doesn't just give you a yes or no. It tells you how confident it is, and if it is unsure, it admits that right away.
 
