@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     # Drift settings
     DRIFT_THRESHOLD: float = 0.15
     DRIFT_MIN_SAMPLES: int = 30
+    # For privacy purposes all the prediction logs and feedbacks older than 90 days are deleted every night
+    LOG_RETENTION_DAYS: int = 90
 
     # False: It's in shadow mode
     FAMILIARITY_ENFORCE: bool = False

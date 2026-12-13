@@ -7,6 +7,7 @@ The core of the application. Responsible from:
     5. static frontend
 """
 
+import asyncio
 import re
 import uuid
 from contextlib import asynccontextmanager
@@ -41,7 +42,22 @@ from src.ml.familiarity import FamiliarityCheck
 from src.ml.predictor import ONNXPredictor
 from src.services.cache_service import CacheService
 from src.services.inference_service import InferenceService
-from src.worker.tasks import WorkerSettings
+from src.worker.tasks import WorkerSettings, purge_old_logs
+
+
+async def purge_logs_daily() -> None:
+    """
+    Deletes logs older than LOG_RETENTION_DAYS now, then once a day while the API runs
+    Render's free plan runs only this web service, not the ARQ worker, so the API keeps the
+    privacy page's promise itself. A free instance sleeps when idle and runs this again on
+    every wake-up. Where the worker does run (docker compose), its 03:00 cron does the same.
+    """
+    while True:
+        try:
+            await purge_old_logs({})
+        except Exception:
+            logger.warning("Log retention didn't run this time", exc_info=True)
+        await asyncio.sleep(24 * 60 * 60)
 
 
 @asynccontextmanager
@@ -53,9 +69,10 @@ async def lifespan(app: FastAPI):
       3. ONNX predictor + familiarity check
       4. InferenceService (receives cache, not arq_pool)
       5. ExplainabilityService
+      6. Log retention: a background task, now and daily
 
     Shutdown:
-        Close both Redis clients
+        Stop retention task, close both Redis clients
 
     Redis is a nice-to-have: without it we lose the cache and the job queue, not the verdicts,
     so the app starts anyway. The model is not: no model, no show, so startup stops right here.
@@ -130,6 +147,7 @@ async def lifespan(app: FastAPI):
     yield
 
     logger.info("Shutting down")
+    app.state.rentetion_task.cancel()
     if app.state.arq_pool:
         await app.state.arq_pool.aclose()
     if hasattr(app.state, "cache_client") and app.state.cache_client:
