@@ -140,6 +140,8 @@ async def lifespan(app: FastAPI):
         )
         logger.info("All services ready")
 
+        # -- Log retention (background, never blocks startup) --------
+        app.state.retention_task = asyncio.create_task(purge_logs_daily())
     except Exception as e:
         logger.critical(f"Startup failed, can't load model: {e}", exc_info=True)
         raise
@@ -147,7 +149,7 @@ async def lifespan(app: FastAPI):
     yield
 
     logger.info("Shutting down")
-    app.state.rentetion_task.cancel()
+    app.state.retention_task.cancel()
     if app.state.arq_pool:
         await app.state.arq_pool.aclose()
     if hasattr(app.state, "cache_client") and app.state.cache_client:
