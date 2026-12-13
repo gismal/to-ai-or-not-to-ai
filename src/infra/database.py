@@ -13,8 +13,9 @@ if not is_sqlite:
     engine_kwargs.update(
         {
             "pool_pre_ping": True,
-            "pool_size": 20,
-            "max_overflow": 10,
+            # 5 steady + 5 extra under load per process. API and worker each get their own
+            "pool_size": 5,
+            "max_overflow": 5,
         }
     )
 

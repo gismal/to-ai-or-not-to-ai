@@ -7,7 +7,11 @@ from src.logger import logger
 async def create_cache_client() -> aioredis.Redis:
     """
     Creates a standalone async Redis client for the phash cache
-    uses database 1 to keep cache keys isolated from ARQ job data (db 0)
+
+    the key prefixes keep them apart: "prediction:" for the cache, "demo_rl:" for the demo
+    limits, "arq:" for the job queue.
+    A rediss:// URL is TLS with the server's certificate checked (redis-py's default).
+    It shares REDIS_URL's database wih ARQ.
     """
     url = settings.REDIS_URL
     client = aioredis.from_url(
