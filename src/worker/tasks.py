@@ -6,7 +6,6 @@ Nightly drift check and retrains when drift is found.
 import asyncio
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, ClassVar
-from urllib.parse import urlparse
 
 from arq import Retry, cron
 from arq.connections import RedisSettings, create_pool
@@ -111,8 +110,22 @@ async def check_drift_scheduled(ctx: dict) -> "DriftReport":
 
 
 # -- Worker config -----------------------------------------------------
-_parsed = urlparse(settings.REDIS_URL)
-_is_ssl = _parsed.scheme == "rediss"
+
+
+def redis_settings(url: str) -> RedisSettings:
+    """
+    ARQ's connection settings from REDIS_URL
+
+    rediss:// (Upstash) means TLS with the server's certificate and its hostname checked.
+    without both anything on the network ath could pose as the Redis server
+    when url = 'none' API skips the queue
+    """
+    if url == "none":
+        return RedisSettings()
+    conf = RedisSettings.from_dsn(url)
+    if conf.ssl:
+        conf.ssl_check_hostname = True
+    return conf
 
 
 class WorkerSettings:
@@ -130,18 +143,7 @@ class WorkerSettings:
             timeout=120,
         )
     ]
-    # Built from REDIS_URL, so the same setting works locally (redis://) and on Upstash (rediss://, TLS).
-    redis_settings = RedisSettings(
-        host=_parsed.hostname or "redis",
-        port=_parsed.port or 6379,
-        username=_parsed.username,
-        password=_parsed.password,
-        database=int(_parsed.path.lstrip("/") or 0)
-        if _parsed.path and _parsed.path != "/"
-        else 0,
-        ssl=_is_ssl,
-        ssl_cert_reqs="none" if _is_ssl else "required",
-    )
+    redis_settings = redis_settings(settings.REDIS_URL)
     # a failed job runs up to 3 times, 60 s apart (see NOTES: pointless while retraining can't succeed here)
     max_tries = 3
     # job_timeout (70 min) > the subprocess timeout (60 min), so the subprocess is the one that stops first
