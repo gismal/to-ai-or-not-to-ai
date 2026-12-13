@@ -1,8 +1,14 @@
 """
 Drift detection for the deployed model. The rules are in drift_policy.py.
 
-RetrainService measures how often users report that the model was wrong and queues a
-retraining job (ARQ, in Redis) when that rate reaches DRIFT_THRESHOLD.
+DriftService is responsible from:
+    1. measuring how frequent users report that the model was wrong
+    2. when report rate reaches DRIFT_THRESHOLD
+    3. reports drift
+    4. logs warnings to a human to take actions
+
+It is never responsible from retraining by itself because training needs a GPU and the training data, which live on
+Kaggle not on this server. Retraining is a manual step.
 
 What counts as evidence:
 
@@ -22,23 +28,12 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Literal, Protocol, TypedDict
 
-from arq import ArqRedis
-
 from src.config import settings
 from src.core.enums import ErrorType
 from src.logger import logger
 from src.services.drift_policy import assess, window_start
 
-RETRAIN_JOB = "retrain_model"  # fixed job id, so repeated checks never stack jobs
-
-Status = Literal[
-    "no_data",
-    "insufficient_data",
-    "ok",
-    "retraining_enqueued",
-    "already_queued",
-    "error",
-]
+Status = Literal["no_data", "insufficient_data", "ok", "drift_detected"]
 
 
 class VoteCounter(Protocol):
@@ -55,9 +50,8 @@ class DriftReport(TypedDict, total=False):
     """
     The result of one drift check.
 
-    Every report has status, error_rate, lookback_days and since. The other keys
-    appear only with the status they explain: samples and required with
-    insufficient_data, job_id with retraining_enqueued, message with error.
+    Every report has status, error_rate, lookback_days and since. sample required appear
+    only with insufficient_data, the status they explain
     """
 
     status: Status
@@ -70,12 +64,12 @@ class DriftReport(TypedDict, total=False):
     message: str  # why the check could not act
 
 
-class RetrainService:
+class DriftService:
     """
     The imperative process of:
         1. fetch the counts
         2. ask the policy
-        3. acts on its verdict (log, enqueue)
+        3. report its verdict (and log a warning on drift)
 
     Rules are in drift_policy.py
     """
@@ -83,24 +77,20 @@ class RetrainService:
     def __init__(
         self,
         votes: VoteCounter,
-        arq_pool: ArqRedis | None,
         trained_at: datetime | None = None,
     ) -> None:
         self.votes = votes
-        self.arq_pool = arq_pool  # None when Redis is disabled (REDIS_URL=none)
         self.trained_at = trained_at  # when the serving model was trained if known
 
-    async def check_drift_and_trigger(self, lookback_days: int = 7) -> DriftReport:
+    async def check_drift(self, lookback_days: int = 7) -> DriftReport:
         """
-        Check's the users' error rate on the current model and if it is too high, queues a retrain
+        Check's the users' error rate on the current model and reports whether it drifted.
 
         Args:
             lookback_days: How many days of feedback to consider at most.
 
         Returns:
-            A DriftReport whose status is one of: no_data, insufficient_data, ok,
-            retraining_enqueued, already_queued (a job with the fixed id is queued,
-            running or recently finished) or error (no job queue available).
+            A DriftReport about status: no_data, insufficient_data, ok, drift_detected
         """
         cutoff = window_start(datetime.now(UTC), lookback_days, self.trained_at)
         counts = await self.votes.count_by_error_type_since(cutoff)
@@ -116,8 +106,6 @@ class RetrainService:
             *,
             samples: int | None = None,
             required: int | None = None,
-            job_id: str | None = None,
-            message: str | None = None,
         ) -> DriftReport:
             """Build a report with the common keys plus whichever extras apply."""
             out: DriftReport = {
@@ -130,10 +118,6 @@ class RetrainService:
                 out["samples"] = samples
             if required is not None:
                 out["required"] = required
-            if job_id is not None:
-                out["job_id"] = job_id
-            if message is not None:
-                out["message"] = message
             return out
 
         if verdict.verdict == "no_data":
@@ -148,26 +132,15 @@ class RetrainService:
 
         logger.info(
             f"Drift check: {verdict.error_rate:.2%}"
-            f"({verdict.errors} errors / {verdict.decided} decided asnwers)"
+            f"({verdict.errors} errors / {verdict.decided} decided answers)"
         )
         if verdict.verdict == "ok":
             return report("ok", verdict.error_rate)
 
-        if self.arq_pool is None:
-            logger.error(
-                "Drift detected but the job queue is unavailable (Redis disabled)."
-            )
-            return report("error", verdict.error_rate, message="Job queue unavailable")
-
-        job = await self.arq_pool.enqueue_job(RETRAIN_JOB, _job_id=RETRAIN_JOB)
-        if job is None:
-            logger.info(
-                "Drift detected but retraining job is already queued or recently finished"
-            )
-            return report("already_queued", verdict.error_rate)
-
+        # Drift: say so loudly, and leave the decision to a human. Retraining needs a GPU and
+        # the training data (Kaggle), and a new model should be checked before it ships.
         logger.warning(
-            f"Drift threshold exceeded ({verdict.error_rate:.2%}). "
-            f"Retraining enqueued, job {job.job_id}."
+            f"Drift detected: {verdict.error_rate:.2%} of decided answers were wrong "
+            f"(threshold {settings.DRIFT_THRESHOLD:.0%}). Review the feedback and retrain manually."
         )
-        return report("retraining_enqueued", verdict.error_rate, job_id=job.job_id)
+        return report("drift_detected", verdict.error_rate)

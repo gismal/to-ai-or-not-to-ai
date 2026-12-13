@@ -5,7 +5,7 @@ class or function, duplicate registration errors occur on reload. Keeping them
 here makes them importable from anywhere without side effects
 """
 
-from prometheus_client import Counter, Histogram
+from prometheus_client import Counter, Gauge, Histogram
 
 from src.core.enums import PredictionLabel
 
@@ -48,6 +48,33 @@ EXPLAIN_HISTOGRAM = Histogram(
     buckets=[0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 5.0],
 )
 
+
+# -- Memory, split by kind ---------------------------
+# process_resident_memory_bytes (the default metric) counts everything resident, including
+# torch's and onnxruntime's library files mapped into memory. The system can drop and reload
+# those, so they overstate the risk on a 512 MB server. RssAnon is the app's own working
+# memory: that's the part that runs a server out of memory.
+def _proc_status_bytes(field: str) -> float:
+    """One memory field of /proc/self/status, in bytes. 0 where it doesn't exist (macOS, Windows)."""
+    try:
+        with open("/proc/self/status") as status:
+            for line in status:
+                if line.startswith(f"{field}:"):
+                    return float(line.split()[1]) * 1024  # the file reports kB
+    except OSError:
+        pass
+    return 0.0
+
+
+MEMORY_GAUGE = Gauge(
+    name="ai_detector_memory_bytes",
+    documentation="Resident memory by kind: anon = the app's own working memory, "
+    "file = mapped library files the system can drop and reload.",
+    labelnames=["kind"],
+)
+# read at scrape time, so the numbers are always current
+MEMORY_GAUGE.labels(kind="anon").set_function(lambda: _proc_status_bytes("RssAnon"))
+MEMORY_GAUGE.labels(kind="file").set_function(lambda: _proc_status_bytes("RssFile"))
 
 # -- Start every label series at 0 ------------------
 # A counter that first appears already at 1 makes rate() and increase() miss that first event,

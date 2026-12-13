@@ -8,6 +8,7 @@ on:
       - 'tests/**'
       - 'requirements/**'
       - 'extension/**'
+      - 'migrations/**'
       - '.github/workflows/ci.yml'
   pull_request:
     branches: ["main", "dev"]
@@ -33,9 +34,9 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-          
+
     strategy:
-      fail-fast: false  
+      fail-fast: false
       matrix:
         python-version: ['3.11', '3.12']
 
@@ -53,7 +54,7 @@ jobs:
       - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements/test.txt 
+          pip install -r requirements/test.txt
 
       - name: Lint
         run: ruff check src/ tests/
@@ -97,3 +98,52 @@ jobs:
 
       - name: Extension tests
         run: python -m pytest tests/extension --noconftest -v --tb=short
+
+  migrations:
+    # Tests build tables straight from the models, so they never run a migration.
+    # Render runs them at every start: this job runs them first, on the same database engine.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      API_KEY: "mock-api-key-for-testing"
+      DATABASE_URL: "postgresql+asyncpg://postgres:ci@localhost:5432/postgres"
+      REDIS_URL: "none"
+      PYTHONPATH: "."
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Python Setup
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: 'requirements/base.txt'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements/base.txt --extra-index-url https://download.pytorch.org/whl/cpu
+
+      - name: Migrate an empty database to the latest version
+        run: alembic upgrade head
+
+      - name: Roundtrip (all the way down, and back up)
+        run: |
+          alembic downgrade base
+          alembic upgrade head
+
+      - name: Migrations match the models
+        run: alembic check

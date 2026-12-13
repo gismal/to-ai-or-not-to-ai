@@ -4,7 +4,10 @@ Stores one row per prediction: the history the drift check and the review queue 
 Like every repo here, it never commits or rolls back. Whoever opened session own the transaction (for a request, that's get_db_session)
 """
 
-from sqlalchemy import select
+from datetime import datetime
+from typing import cast
+
+from sqlalchemy import CursorResult, delete, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -70,3 +73,17 @@ class PredictionLogRepository:
             .limit(limit)
         )
         return list((await self.session.execute(stmt)).scalars().all())
+
+    async def delete_older_than(self, cutoff: datetime) -> int:
+        """
+        Permanently deletes prediction logs created before 'cutoff' and returns how many went
+        For privacy reasons, it is a real delete, not a soft delete.
+        Human labels on those logs go with them (ON DELETE CASCADE)
+        """
+        stmt = delete(PredictionLog).where(PredictionLog.created_at < cutoff)
+
+        try:
+            result = cast(CursorResult, await self.session.execute(stmt))
+        except SQLAlchemyError as e:
+            raise DatabaseError("Could not delete old prediction logs") from e
+        return result.rowcount or 0

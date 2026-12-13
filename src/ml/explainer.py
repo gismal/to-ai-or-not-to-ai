@@ -48,6 +48,9 @@ class ExplainabilityService(BaseMLEngine):
         self.num_classes = num_classes
         self.model = None
         self.target_layers = None
+        # One heatmap at a time: each run holds ~55 MB of activations and gradients on a
+        # 512 MB server, so two at once is where memory would run out. Others wait their turn.
+        self._one_at_a_time = asyncio.Semaphore(1)
         super().__init__(checkpoint_path)
 
     def _load(self) -> None:
@@ -124,11 +127,13 @@ class ExplainabilityService(BaseMLEngine):
             ModelInferenceError: If GradCAM fails for any reason
         """
         try:
-            start = time.perf_counter()
-            # GradCAM is CPU-heavy, keep away from the event loop
-            heatmap = await asyncio.to_thread(self._run_gradcam, image_bytes)
-            # only successful runs. fails would drag the latency chart down
-            EXPLAIN_HISTOGRAM.observe(time.perf_counter() - start)
+            # takes the seat until the block gives it back
+            async with self._one_at_a_time:
+                start = time.perf_counter()
+                # GradCAM is CPU-heavy, keep away from the event loop
+                heatmap = await asyncio.to_thread(self._run_gradcam, image_bytes)
+                # only successful runs. fails would drag the latency chart down
+                EXPLAIN_HISTOGRAM.observe(time.perf_counter() - start)
             return heatmap
         except Exception as e:
             logger.error(f"GradCAM failed for {filename}: {e}", exc_info=True)

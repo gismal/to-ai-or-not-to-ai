@@ -2,7 +2,10 @@
 future ideas to be added
 """
 
+import asyncio
 import io
+import threading
+import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -311,6 +314,7 @@ def _explainer_without_weights(run):
     """An ExplainabilityService that skips loading the checkpoint: only explain() is under test."""
     explainer = ExplainabilityService.__new__(ExplainabilityService)
     explainer._run_gradcam = run
+    explainer._one_at_a_time = asyncio.Semaphore(1)  # what __init__ would have set
     return explainer
 
 
@@ -345,3 +349,30 @@ async def test_a_failed_heatmap_keeps_its_cause_out_of_the_message():
         await _explainer_without_weights(broken).explain(b"img", "x.png")
     assert "checkpoint.pt" not in str(caught.value)
     assert isinstance(caught.value.__cause__, RuntimeError)
+
+
+async def test_heatmaps_are_drawn_one_at_a_time():
+    """
+    Each GradCAM run holds ~55 MB; on a 512 MB server two at once is the risk.
+    Three requests arrive together: they must take turns, never overlap.
+    """
+    running, most_at_once = 0, 0
+    lock = threading.Lock()
+
+    def slow_gradcam(image_bytes):
+        nonlocal running, most_at_once
+        with lock:
+            running += 1
+            most_at_once = max(most_at_once, running)
+        time.sleep(0.05)  # long enough that overlapping runs would be caught
+        with lock:
+            running -= 1
+        return "heatmap"
+
+    explainer = _explainer_without_weights(slow_gradcam)
+    results = await asyncio.gather(
+        *(explainer.explain(b"img", f"{i}.png") for i in range(3))
+    )
+
+    assert results == ["heatmap"] * 3
+    assert most_at_once == 1

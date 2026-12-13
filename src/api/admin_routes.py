@@ -1,13 +1,15 @@
 """
-Defines admin domain: drift detection, active learning, retraining
+Defines admin domain. Does:
+    drift monitoring (alerts a human, never retrains),
+    active learning (the review queue)
 """
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from src.api.deps import (
+    get_drift_service,
     get_label_repository,
     get_prediction_log_repository,
-    get_retrain_service,
     verify_api_key,
 )
 from src.core.enums import PredictionLabel
@@ -16,7 +18,7 @@ from src.logger import logger
 from src.repositories.label_repo import LabelRepository
 from src.repositories.prediction_log_repo import PredictionLogRepository
 from src.schemas.label import LabelRequest, LabelResponse, UncertainPrediction
-from src.services.retrain_service import RetrainService
+from src.services.drift_service import DriftService
 
 admin_router = APIRouter(
     prefix="/v1/admin", tags=["Admin"], dependencies=[Depends(verify_api_key)]
@@ -26,10 +28,10 @@ admin_router = APIRouter(
 @admin_router.post(
     "/check-drift",
     status_code=status.HTTP_200_OK,
-    summary=" Check model drift and trigger retraining if needed",
+    summary=" Check model drift and report it for a manual retraining",
 )
-async def check_drift(retrain_service: RetrainService = Depends(get_retrain_service)):
-    return await retrain_service.check_drift_and_trigger()
+async def check_drift(drift_service: DriftService = Depends(get_drift_service)):
+    return await drift_service.check_drift()
 
 
 @admin_router.get(
