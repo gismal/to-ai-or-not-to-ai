@@ -1,7 +1,7 @@
 """
 Defines the drift policy. The rules that turn vote counts into a verdict
 
-RetrainService fetches the numbers and acts on the verdict. This module only decides.
+DriftService fetches the numbers and reports the verdict. This module only decides.
 Every rule is tested with plain inputs
 (tests/unit/test_drift_policy.py)
 """
