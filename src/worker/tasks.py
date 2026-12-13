@@ -1,9 +1,11 @@
 """
 The ARQ background worker. Scheduled jobs only.
-Nightly drift check that just reports.
+Every night:
+    drift check that just reports.
+    deleting logs older than LOG_RETENTION_DAYS
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, ClassVar
 
 from arq import cron
@@ -15,6 +17,7 @@ from src.infra.database import AsyncSessionLocal
 from src.infra.model_info import read_model_info
 from src.logger import logger
 from src.repositories.feedback_repo import FeedbackRepository
+from src.repositories.prediction_log_repo import PredictionLogRepository
 from src.repositories.task_result_repo import TaskResultRepository
 
 if TYPE_CHECKING:
@@ -69,9 +72,39 @@ async def check_drift_scheduled(ctx: dict) -> "DriftReport":
     return result
 
 
+# -- Scheduled Log Retention ----------------------------------------
+async def purge_old_logs(ctx: dict) -> dict:
+    """
+    Runs every night at 03:00 UTC permanently deletes prediction logs and feedback older than
+    LOG_RETENTION_DAYS (90). Both happens in one transaction either both are cleaned or neither
+    Recorded in task_results like any job, so a failed night is visible.
+    """
+    cutoff = datetime.now(UTC) - timedelta(days=settings.LOG_RETENTION_DAYS)
+    record_id = await _record_start("purge_old_logs")
+    try:
+        async with AsyncSessionLocal.begin() as session:
+            predictions = await PredictionLogRepository(session).delete_older_than(
+                cutoff
+            )
+            feedback = await FeedbackRepository(session).delete_older_than(cutoff)
+    except Exception as e:
+        await _record_outcome(record_id, error=str(e))
+        logger.error(f"Log retention failed: {e}", exc_info=True)
+        raise
+
+    await _record_outcome(record_id)
+    logger.info(
+        f"Log retention: deleted {predictions} prediction logs and {feedback} feedback rows "
+        f"older than {cutoff.date().isoformat()}"
+    )
+    return {
+        "prediction_logs": predictions,
+        "feedback": feedback,
+        "before": cutoff.isoformat(),
+    }
+
+
 # -- Worker config -----------------------------------------------------
-
-
 def redis_settings(url: str) -> RedisSettings:
     """
     ARQ's connection settings from REDIS_URL
@@ -102,7 +135,8 @@ class WorkerSettings:
             minute=0,
             # the check is one database query; 2 minutes is plenty
             timeout=120,
-        )
+        ),
+        cron(purge_old_logs, hour=3, minute=0, timeout=300),
     ]
     redis_settings = redis_settings(settings.REDIS_URL)
 

@@ -1,5 +1,5 @@
 """
-Stores user votes. Every vote is kept (soft-deleted, never erased):
+Stores user votes.
 docs/ENGINEERING-DECISIONS.md#every-vote-is-kept
 
 Votes in the database through the caller's session
@@ -7,8 +7,9 @@ Votes in the database through the caller's session
 
 from collections.abc import Sequence
 from datetime import datetime
+from typing import cast
 
-from sqlalchemy import func, select
+from sqlalchemy import CursorResult, delete, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -118,3 +119,17 @@ class FeedbackRepository:
             return (await self.session.execute(stmt)).scalars().first()
         except SQLAlchemyError as e:
             raise DatabaseError("Could not fetch feedback by filename.") from e
+
+    async def delete_older_than(self, cutoff: datetime) -> int:
+        """
+        Permanently deletes feedback rows (soft-deleted ones included) created before `cutoff`
+        and returns how many went.
+
+        A real delete, not a soft one: this is the privacy page's promise in code.
+        """
+        stmt = delete(FeedbackItem).where(FeedbackItem.created_at < cutoff)
+        try:
+            result = cast(CursorResult, await self.session.execute(stmt))
+        except SQLAlchemyError as e:
+            raise DatabaseError("Could not delete old feedback.") from e
+        return result.rowcount or 0
