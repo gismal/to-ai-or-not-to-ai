@@ -202,15 +202,15 @@ https://to-ai-or-not-to-ai.onrender.com/privacy
 
 ## After approval
 
-- [ ] Change the playground's Act I text from "Coming soon to the Chrome Web Store…" to the store link
-- [ ] Release `fix/redis-and-pool`
+- [x] Change the playground's Act I text from "Coming soon to the Chrome Web Store…" to the store link
+- [x] Release `fix/redis-and-pool`
 
 ## Version history
 
 | Version | Date | Changes | Status |
 |---|---|---|---|
 | 1.4.0 | 2026-12-02 | First store submission: site access on demand, image picker for covered photos, quill loading screen, scope notes on the verdict | Submitted 03.12.2026 |
-| 1.4.1 | 2026-12-11 | Clearer error messages: a refused image now says why (e.g. too small), the rate-limit message points to Fast mode, and a model failure gets a plain sentence | Submitted 11.12.2026 |
+| 1.4.1 | 2026-12-11 | Clearer error messages: a refused image now says why (e.g. too small), the rate-limit message points to Fast mode, and a model failure gets a plain sentence | Published 13.12.2026 |
 
 ## Review notes
 
