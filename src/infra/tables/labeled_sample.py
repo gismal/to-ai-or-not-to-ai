@@ -6,9 +6,9 @@ This is the active learning table. When the model is uncertain:
   2. An admin reviews it via GET /v1/admin/uncertain
   3. Admin submits the correct label via POST /v1/admin/label
   4. The label is stored here
-  5. When retraining, these samples are exported to data/train/ automatically
+  5. They wait here for the next manueal retraining run. which can add them to the training data
 
-This closes the human-in-the-loop gap in the MLOps cycle.
+The labels are collected automatically. Using them training is a deliberate manual step
 """
 
 from datetime import UTC, datetime

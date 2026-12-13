@@ -11,7 +11,6 @@ Two key scopes:
 import secrets
 from collections.abc import AsyncGenerator
 
-from arq import ArqRedis
 from fastapi import Depends, HTTPException, Request, Security, status
 from fastapi.security import APIKeyHeader
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,9 +23,9 @@ from src.ml.explainer import ExplainabilityService
 from src.repositories.feedback_repo import FeedbackRepository
 from src.repositories.label_repo import LabelRepository
 from src.repositories.prediction_log_repo import PredictionLogRepository
+from src.services.drift_service import DriftService
 from src.services.feedback_service import FeedbackService
 from src.services.inference_service import InferenceService
-from src.services.retrain_service import RetrainService
 
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=True)
 
@@ -96,11 +95,6 @@ def get_explainability_service(request: Request) -> ExplainabilityService:
     return request.app.state.explainability_service
 
 
-def get_arq_pool(request: Request) -> ArqRedis | None:
-    """The ARQ Redis pool, or None when Redis is disabled (REDIS_URL=none)."""
-    return request.app.state.arq_pool
-
-
 # -- Repositories and per-request services ----------------------------------
 async def get_feedback_repository(
     session: AsyncSession = Depends(get_db_session),
@@ -130,15 +124,14 @@ async def get_label_repository(
     return LabelRepository(session)
 
 
-async def get_retrain_service(
+async def get_drift_service(
     request: Request,
     votes: FeedbackRepository = Depends(get_feedback_repository),
-    arq_pool: ArqRedis | None = Depends(get_arq_pool),
-) -> RetrainService:
+) -> DriftService:
     """
-    A RetrainService for this request; arq_pool is None without Redis.
-    The training time comes from teh ModelInfo read once at startup, not from disk
+    A DriftService for this request.
+    The training time comes from the ModelInfo read once at startup not from disk
     """
 
     trained_at = current_model_info(request).trained_at_utc()
-    return RetrainService(votes, arq_pool, trained_at)
+    return DriftService(votes, trained_at)
