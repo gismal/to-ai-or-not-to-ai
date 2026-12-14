@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     MAX_BATCH_SIZE: int = 10
     # the model was trained on images at least 128 px on each side
     MIN_IMAGE_DIMENSION: int = 128
-    MAX_IMAGE_PIXELS: int = 25_000_000  # Why 25 million? It's 25 megapixels. A phone photo is about 12 MP, so real photos pass easily.
+    MAX_IMAGE_PIXELS: int = 4000000  # Why 25 million? It's 25 megapixels. A phone photo is about 12 MP, so real photos pass easily.
 
     # Infrastructure
     DATABASE_URL: str
