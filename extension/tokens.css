@@ -1,0 +1,50 @@
+/*
+ * Design tokens shared by the popup and the results window.
+ * The same values as the website's :root block (frontend/index.html), so the extension
+ * and the site look like one product. Change a value here, not in a page.
+ */
+:root {
+  /* Colours */
+  --bg: #0d0d0f;
+  --surface: #131316;
+  --border: #2a2a32;
+  --border-hi: #555562;
+  --text: #f4f4f5;
+  --muted: #a1a1aa;
+  --dim: #7a7a85;
+  --ai: #c0392b;
+  --ai-text: #e0584a;      /* the AI red, lightened so error text reads at 5:1 */
+  --real: #27ae60;
+  --uncertain: #d4a017;
+
+  /* The play speaks in serif, the machine speaks in mono */
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --font-serif: 'IM Fell English', serif;
+
+  /* Type scale (px): 12 · 14 · 16 · 18 · 24 · 30. Nothing smaller than 12. */
+  --fs-xs: 12px;
+  --fs-sm: 14px;
+  --fs-base: 16px;
+  --fs-lg: 18px;
+  --fs-xl: 24px;
+  --fs-2xl: 30px;
+
+  /* Letter spacing: subtle · labels · small caps · stage directions */
+  --track-1: .05em;
+  --track-2: .1em;
+  --track-3: .2em;
+  --track-4: .4em;
+
+  /* Corners: chips and keys · cards and buttons · big panels · pills */
+  --r-sm: 4px;
+  --r-md: 8px;
+  --r-lg: 16px;
+  --r-full: 999px;
+
+  /* Tints of the text colour: faint fills, hairlines, strong lines, decorations */
+  --tint-1: rgba(255, 255, 255, .03);
+  --tint-2: rgba(255, 255, 255, .06);
+  --line: rgba(255, 255, 255, .1);
+  --line-hi: rgba(255, 255, 255, .5);
+  --ornament: rgba(255, 255, 255, .16);
+}

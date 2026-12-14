@@ -1,5 +1,5 @@
 *"That's the question."* — Shakespeare (probably would have asked this in 2026)
-**Camera or AI? One right-click, one honest verdict. No bluffing when it's unsure.**
+**One click for an honest verdict: is this image AI-made or not? No bluffing when it's unsure.**
 
 ### [🔗 Live API Demo](https://to-ai-or-not-to-ai.onrender.com/) | [🔗 Chrome Extension](https://chromewebstore.google.com/detail/ilofiejdomcendcdpcomconmjlfdeapl)
 

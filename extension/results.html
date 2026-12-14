@@ -8,8 +8,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-        href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+        href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap"
         rel="stylesheet" />
+    <link rel="stylesheet" href="tokens.css" />
     <style>
         *,
         *::before,
@@ -19,26 +20,11 @@
             padding: 0
         }
 
-        :root {
-            --bg: #0d0d0f;
-            --surface: #131316;
-            --border: #2a2a32;
-            --border-hi: #555562;
-            --text: #f4f4f5;
-            --muted: #a1a1aa;
-            --dim: #7a7a85;
-            --ai: #c0392b;
-            --real: #27ae60;
-            --uncertain: #d4a017;
-            --mono: 'JetBrains Mono', ui-monospace, monospace;
-            --serif: 'IM Fell English', serif
-        }
-
         body {
             width: 100%;
             background: var(--bg);
             color: var(--text);
-            font: 12px/1.5 var(--mono);
+            font: var(--fs-xs)/1.5 var(--font-mono);
             -webkit-font-smoothing: antialiased;
             overflow-x: hidden
         }
@@ -53,7 +39,7 @@
             align-items: center;
             justify-content: space-between;
             padding: 12px 18px;
-            border-bottom: 1px solid rgba(255, 255, 255, .07);
+            border-bottom: 1px solid var(--tint-2);
             background: rgba(13, 13, 15, .95);
             position: sticky;
             top: 0;
@@ -62,13 +48,13 @@
 
         .wordmark {
             font-weight: 600;
-            font-size: 11px;
+            font-size: var(--fs-xs);
             text-transform: uppercase;
-            letter-spacing: .14em
+            letter-spacing: var(--track-2)
         }
 
         .mode-tag {
-            font: italic 11px var(--serif);
+            font: italic var(--fs-xs) var(--font-serif);
             color: var(--muted)
         }
 
@@ -106,7 +92,7 @@
             width: 0;
             overflow: hidden;
             white-space: nowrap;
-            font: italic 18px/24px var(--serif);
+            font: italic var(--fs-lg)/24px var(--font-serif);
             color: var(--text)
         }
 
@@ -142,32 +128,32 @@
         }
 
         .load-note {
-            font-size: 10px;
+            font-size: var(--fs-xs);
             color: var(--muted);
             max-width: 320px
         }
 
         .status-text {
-            font: italic 17px var(--serif);
+            font: italic var(--fs-base) var(--font-serif);
             color: var(--muted)
         }
 
         .err-msg {
-            font: italic 13px/1.6 var(--serif);
+            font: italic var(--fs-sm)/1.6 var(--font-serif);
             color: #e0584a;
             background: rgba(192, 57, 43, .07);
             border: 1px solid rgba(192, 57, 43, .25);
-            border-radius: 6px;
+            border-radius: var(--r-md);
             padding: 12px 16px
         }
 
         .access-msg {
-            font: italic 15px var(--serif);
+            font: italic var(--fs-sm) var(--font-serif);
             color: var(--text)
         }
 
         .access-why {
-            font-size: 11px;
+            font-size: var(--fs-xs);
             color: var(--muted);
             max-width: 320px
         }
@@ -199,16 +185,16 @@
         }
 
         .ornament {
-            font-family: var(--serif);
-            color: rgba(255, 255, 255, .14);
-            font-size: 17px;
-            letter-spacing: .5em;
+            font-family: var(--font-serif);
+            color: var(--ornament);
+            font-size: var(--fs-base);
+            letter-spacing: var(--track-4);
             margin-bottom: 14px;
             user-select: none
         }
 
         .verdict {
-            font-size: 26px;
+            font-size: var(--fs-xl);
             font-weight: 700;
             letter-spacing: -.02em;
             line-height: 1;
@@ -228,14 +214,14 @@
         }
 
         .heraldry {
-            font: italic 13px var(--serif);
-            color: rgba(255, 255, 255, .45);
-            letter-spacing: .06em;
+            font: italic var(--fs-sm) var(--font-serif);
+            color: var(--muted);
+            letter-spacing: var(--track-2);
             margin-bottom: 10px
         }
 
         .sub {
-            font: italic 15px var(--serif);
+            font: italic var(--fs-sm) var(--font-serif);
             color: var(--muted);
             margin-bottom: 18px
         }
@@ -246,32 +232,42 @@
         }
 
         .note {
-            font: italic 12px/1.5 var(--serif);
+            font: italic var(--fs-xs)/1.5 var(--font-serif);
             color: var(--muted);
             margin-bottom: 4px
         }
 
         .rule-line {
-            color: rgba(255, 255, 255, .12);
-            font-size: 9px;
-            letter-spacing: .4em;
+            color: var(--ornament);
+            font-size: var(--fs-xs);
+            letter-spacing: var(--track-4);
             margin: 8px 0;
             user-select: none
         }
 
         .meta {
-            font-size: 10px;
-            color: rgba(255, 255, 255, .45);
-            margin-bottom: 18px
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: baseline;
+            row-gap: 4px;
+            font-size: var(--fs-xs);
+            color: var(--muted);
+            margin-bottom: 18px;
+            font-variant-numeric: tabular-nums
+        }
+
+        .meta > span {
+            white-space: nowrap
         }
 
         .meta .sep {
             margin: 0 8px;
-            color: rgba(255, 255, 255, .2)
+            color: var(--ornament)
         }
 
         .meta .serif {
-            font: italic 12px var(--serif)
+            font: italic var(--fs-xs) var(--font-serif)
         }
 
         .conf {
@@ -286,19 +282,20 @@
         }
 
         .conf-label {
-            font: italic 11px var(--serif);
+            font: italic var(--fs-xs) var(--font-serif);
             color: var(--muted)
         }
 
         .conf-score {
-            font-size: 11px;
-            font-weight: 600
+            font-size: var(--fs-xs);
+            font-weight: 600;
+            font-variant-numeric: tabular-nums
         }
 
         .conf-track {
             position: relative;
             height: 3px;
-            border-radius: 2px;
+            border-radius: var(--r-sm);
             margin-bottom: 8px;
             background: linear-gradient(90deg, rgba(39, 174, 96, .55), rgba(212, 160, 23, .55) 55%, rgba(192, 57, 43, .55))
         }
@@ -317,15 +314,15 @@
         .conf-zones {
             display: flex;
             justify-content: space-between;
-            font-size: 9px;
+            font-size: var(--fs-xs);
             color: var(--dim);
             text-transform: uppercase;
-            letter-spacing: .08em
+            letter-spacing: var(--track-2)
         }
 
         hr {
             border: 0;
-            border-top: 1px solid rgba(255, 255, 255, .07);
+            border-top: 1px solid var(--tint-2);
             margin: 16px 20px
         }
 
@@ -335,10 +332,10 @@
         }
 
         .sec {
-            font-size: 9px;
+            font-size: var(--fs-xs);
             font-weight: 600;
             text-transform: uppercase;
-            letter-spacing: .1em;
+            letter-spacing: var(--track-2);
             color: var(--muted);
             margin-bottom: 8px
         }
@@ -351,7 +348,7 @@
 
         .img-box {
             border: 1px solid var(--border);
-            border-radius: 6px;
+            border-radius: var(--r-md);
             overflow: hidden;
             line-height: 0;
             background: var(--surface)
@@ -359,9 +356,9 @@
 
         .img-label {
             display: block;
-            font-size: 9px;
+            font-size: var(--fs-xs);
             text-transform: uppercase;
-            letter-spacing: .08em;
+            letter-spacing: var(--track-2);
             color: var(--muted);
             padding: 5px 8px 3px;
             line-height: 1
@@ -385,8 +382,8 @@
         }
 
         .epilogue {
-            font: italic 12px var(--serif);
-            color: rgba(255, 255, 255, .4);
+            font: italic var(--fs-xs) var(--font-serif);
+            color: var(--dim);
             text-align: center;
             padding: 0 20px 8px
         }
@@ -402,22 +399,22 @@
             align-items: center;
             justify-content: center;
             gap: 6px;
-            font-size: 9px;
-            color: rgba(255, 255, 255, .35);
+            font-size: var(--fs-xs);
+            color: var(--dim);
             text-transform: uppercase;
-            letter-spacing: .08em
+            letter-spacing: var(--track-2)
         }
 
         .feedback-btn {
             background: transparent;
             border: 0;
             cursor: pointer;
-            font-size: 16px;
+            font-size: var(--fs-base);
             line-height: 1;
             min-width: 40px;
             min-height: 40px;
-            color: rgba(255, 255, 255, .35);
-            border-radius: 4px;
+            color: var(--dim);
+            border-radius: var(--r-sm);
             transition: color .2s
         }
 
@@ -430,8 +427,8 @@
         }
 
         .feedback-noted {
-            font: italic 12px var(--serif);
-            color: rgba(255, 255, 255, .4)
+            font: italic var(--fs-xs) var(--font-serif);
+            color: var(--dim)
         }
 
         .actions {
@@ -445,16 +442,16 @@
             padding: 9px;
             background: var(--surface);
             border: 1px solid var(--border);
-            border-radius: 5px;
+            border-radius: var(--r-sm);
             color: var(--muted);
-            font-size: 10px;
+            font-size: var(--fs-xs);
             font-weight: 600;
             cursor: pointer;
             text-decoration: none;
             text-align: center;
             display: block;
             transition: border-color .2s, color .2s;
-            letter-spacing: .04em
+            letter-spacing: var(--track-1)
         }
 
         .btn-primary:hover {
@@ -465,10 +462,10 @@
         .btn-close {
             padding: 9px 14px;
             background: transparent;
-            border: 1px solid rgba(255, 255, 255, .1);
-            border-radius: 5px;
+            border: 1px solid var(--line);
+            border-radius: var(--r-sm);
             color: var(--muted);
-            font-size: 10px;
+            font-size: var(--fs-xs);
             cursor: pointer;
             transition: color .2s
         }
@@ -523,8 +520,7 @@
             <div class="heraldry" id="heraldry"></div>
             <div class="sub" id="verdictSub"></div>
             <div class="notes">
-                <div class="note">A probability, not proof. Weigh it alongside other evidence.</div>
-                <div class="note">Built for photographs: screenshots, drawings and edited photos are outside what it can judge.</div>
+                <div class="note">A probability, not proof. Built for photographs: screenshots, drawings and edited photos are outside what it can judge.</div>
             </div>
             <div class="rule-line" aria-hidden="true">─ ─ ─ ─ ─ ─ ─ ─ ─ ─</div>
             <div class="meta" id="meta"></div>
