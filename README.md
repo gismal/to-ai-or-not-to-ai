@@ -224,7 +224,7 @@ Render runs the Docker image; Postgres is on Neon, Redis on Upstash, and Cloudfl
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| POST | `/v1/inference/predict` | Verdict for one image (JPEG or PNG, max 10 MB, at least 128 px, at most 25 MP). The website converts other formats in the browser first |
+| POST | `/v1/inference/predict` | Verdict for one image (JPEG or PNG, max 10 MB, at least 128 px, at most 4 MP). The website converts other formats in the browser first |
 | POST | `/v1/inference/explain` | Verdict plus a GradCAM heatmap |
 | POST | `/v1/inference/predict-batch` | Up to 10 images; each one counts against the limit |
 | POST | `/v1/feedback/` | Vote for what the image really is (REAL or AI_GENERATED) |

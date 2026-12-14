@@ -58,7 +58,7 @@ It's a second opinion, not a judge: don't use it alone to accuse someone of faki
 
 - It gives a probability, not proof.
 - It's built for photographs. It wasn't trained on screenshots (they'd be worth adding), drawings, memes, game graphics or heavily edited images. To this model, "real" means "came out of a camera", so these can easily come back as "AI generated". In a test with my own screenshots, 18 of 20 came back as "AI generated", most at 96–100%, and not one as real.
-- Images under 128 px on the shorter side are refused, not guessed.
+- Images under 128 px on the shorter side are refused, not guessed. So are images over 4 megapixels, to protect the server's memory (the website and the extension shrink big images first).
 
 ---
 
@@ -84,6 +84,8 @@ In the beginning I naively thought one dataset would be enough. My first model t
 
 **Faces vs general** (held-out sets not counted): 23,640 faces (28%) · 59,980 general (72%). The first version of the list was more than 60% faces, so faces were capped on purpose.
 
+**Old and new, on purpose:** I also balanced older and newer datasets. The mix runs from classic face sets and early deepfakes (LFW, CelebA, FFHQ, FaceForensics++, DFDC) to recent text-to-image generators (Stable Diffusion, Midjourney and DALL-E in AIvsReal, and the 2025 AIvsHuman competition set). A detector trained only on old fakes misses new ones, and one trained only on new fakes forgets the tricks that are still around.
+
 ### How the data was prepared
 
 - **Minimum size:** images under 128 px on the shorter side were dropped. That's the smallest size the model was trained on, so the API refuses anything smaller instead of guessing.
@@ -92,9 +94,10 @@ In the beginning I naively thought one dataset would be enough. My first model t
 
 ### Left out on purpose
 
-- **CIFAKE:** 32 × 32 images from an old generator (Stable Diffusion 1.4). My first model trained on it scored well and then failed on real photos. Images that small don't look like anything people actually share.
+- **CIFAKE:** 32 × 32 images from an old generator (Stable Diffusion 1.4). My first model trained on it scored well and then failed on real photos. Worse, in the September mix only CIFAKE's *real* half was used, stretched from 32 px to 224, while every general AI image was sharp. That's a shortcut waiting to happen: *small and blurry means real*. So it went completely.
 - **AI and Human Art Classification:** paintings and illustrations. They would teach the model brushstrokes, not the traces that generators leave in photos.
 - **ELSA D3:** it had to stream from Hugging Face, and Kaggle's memory and disk couldn't hold it.
+- **ArtiFact:** in the early versions, but its folders are named after its sources and generators, not "real" and "fake". The old loading code would have counted its real photos as AI. When I rebuilt the notebook so that every label comes from a clear rule I can check before training, it didn't make the cut.
 
 ### Licences
 
@@ -125,7 +128,7 @@ Two numbers matter here. **Definite** is how often the model gives a clear answe
 | Faces | 2,212 | 97.5% | 98.2% |
 | General | 5,993 | 95.3% | 95.3% |
 
-Faces are easier: they look alike from one image to the next. General images cover everything from food to landscapes, and their "real" side includes some paintings.
+Faces are probably easier because they look alike from one image to the next. General images cover everything from food to landscapes, and their "real" side includes some paintings.
 
 ### The thresholds I chose vs the ones the numbers recommended
 
@@ -193,13 +196,14 @@ This table is why it's switched off. On the fakes it never saw, exactly where it
 
 > *"We know what we are, but know not what we may be."* — Hamlet
 
-- **New kinds of fakes:** about 50% right on fakes it never saw, and usually confident anyway. The newest generators in the training data are from about 2023.
+- **New kinds of fakes:** about 50% right on fakes it never saw, and usually confident anyway. Generators released after these datasets were made aren't in the training data at all.
 - **Paintings labelled as real:** about a quarter of one dataset's "real" images are paintings (WikiArt), so the model has seen some art labelled as real. It's still built for photographs; treat any verdict on a painting or drawing as meaningless.
 - **Not for screenshots, drawings, memes or heavily edited images:** they can easily come back as "AI generated".
 - **Faces are skewed:** real faces lean on celebrities and public figures (CelebA, LFW), the selfies are all of women, and most fake faces are video deepfakes, not text-to-image portraits.
 - **Faces vs general:** about 3 points less reliable on general images than on faces.
 - **Public benchmark data:** every source is a public Kaggle dataset, so real-world images may look different from all of them.
 - **Small images are refused:** under 128 px, it gives no verdict at all.
+- **A cached verdict can be borrowed:** verdicts are cached by what an image looks like, so a lightly edited copy of a photo someone already checked can get the old verdict without the model seeing the edit (AI_SECURITY R12).
 
 ### What a wrong answer costs
 
@@ -252,7 +256,7 @@ To check that your files are the same as the ones in production, run `sha256sum 
 | --- | --- | --- |
 | v2.1.1 | 29 Nov 2026 | Same weights as v2.1.0. The API now resizes images exactly like training (bilinear instead of bicubic), and the familiarity check was refitted to match. All numbers on this page are for this version. |
 | v2.1.0 | 27 Nov 2026 | New weights (trained 26 Nov): two-phase training, JPEG re-compression, 11 sources with two held out, near-duplicates removed. First version with robustness checks, recommended thresholds, sha256 hashes and the familiarity check (shadow mode). |
-| v2.0.0 (Sep) | 13 Sep 2026 | A category-balanced mix: faces capped, AIvsHuman in place of ELSA. F1 0.960 on validation. Temperature scaling tested and not applied (Brier 0.031 → 0.108). |
+| v2.0.0 (Sep) | 13 Sep 2026 | A category-balanced mix: faces capped, AIvsHuman in place of ELSA. F1 0.960 on validation. A later review found two labelling problems in it: CIFAKE's blurry real half made up a large share of the general real images, and a folder filter took Selfie2Anime's anime half as real faces. Both are fixed in v2.1. Temperature scaling tested and not applied (Brier 0.031 → 0.108). |
 | v2.0.0 (Aug) | 25 Aug 2026 | The first Kaggle model: CIFAKE only (32 × 32 images). F1 0.935 on validation, but it failed on real photos, which is what started the data work above. Temperature scaling made it worse (Brier 0.107 → 0.187). |
 
 The two v2.0.0 models shared one version name; only the training date told them apart. That's why every version since has its own name, its training date and sha256 hashes in `metadata.json`. Their numbers aren't comparable with v2.1.x: no held-out test, and duplicates weren't removed.
