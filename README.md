@@ -52,7 +52,7 @@ There are three shades of **Uncertain**: leaning real, leaning AI or neutral. Al
 >
 > - A verdict is a probability, not proof. Weigh it alongside other evidence.
 > - It's built for photographs. Screenshots, drawings, memes and heavily edited images are outside what it can judge.
-> - Image generators keep changing. On a generator it never saw in training, it's right only about half the time and it doesn't always know it.
+> - Fakes keep changing. On kinds of fakes it never saw in training (face swaps from videos, Photoshop composites), it's right only about half the time and it doesn't always know it.
 >
 > *"There are more things in heaven and earth, Horatio, than are dreamt of in your philosophy."* — Hamlet
 
@@ -66,7 +66,7 @@ There are three shades of **Uncertain**: leaning real, leaning AI or neutral. Al
 
 | Character | Played by | Role in the play |
 | --- | --- | --- |
-| **The Doorkeeper alias. The Porter** | Cloudflare | Sees every visitor first, and tells the stage who really knocked |
+| **The Doorkeepr alias. Porter** | Cloudflare | Sees every visitor first, and tells the stage who really knocked |
 | **The Stage Manager** | FastAPI on Render | Runs the show: checks the key, the limits and the image, then calls the right actor |
 | **The Lead** | MobileNetV3-Small, as ONNX | Delivers the verdict, in well under a second |
 | **The Mousetrap** | GradCAM, in PyTorch | Shows where the model looked. Heavier, so it plays one scene at a time |
@@ -78,7 +78,7 @@ There are three shades of **Uncertain**: leaning real, leaning AI or neutral. Al
 
 ```mermaid
 flowchart LR
-    V([Visitor]) --> D[The Doorkeeper<br/>Cloudflare]
+    V([Visitor]) --> D[The Doorkeeper aka. Porter<br/>Cloudflare]
     D --> S[The Stage Manager<br/>FastAPI]
     S -->|key · limits · image checks| C{Seen it<br/>before?}
     C -->|yes| P[(The Prompter<br/>Redis cache)]
@@ -103,7 +103,7 @@ flowchart LR
 
 *Brown: the house · Red: the actors · Parchment: the memory · Gold: the audience and the epilogue*
 
-I kept the uncertain zone wider than the numbers recommended, on purpose. A score between 0.40 and 0.75 is *Uncertain*. The recommended cut-off would almost never say "I don't know", but it would be wrong more often (94.9% right vs 96.1%). I introduced a concept of *familiarity*. A shadow familiarity mechanism checks how familiar the incoming image looks compared to the training data. Since it is in shadow mode, it only takes notes for now. On the generator it never saw, it flagged just 1% of the images, so it isn't ready to make decisions.
+I kept the uncertain zone wider than the numbers recommended, on purpose. A score between 0.40 and 0.75 is *Uncertain*. The recommended cut-off would almost never say "I don't know", but it would be wrong more often (94.9% right vs 96.1%). I introduced a concept of *familiarity*. A shadow familiarity mechanism checks how familiar the incoming image looks compared to the training data. Since it is in shadow mode, it only takes notes for now. On the fakes it never saw, it flagged just 1% of the images, so it isn't ready to make decisions.
 
 ---
 
@@ -116,7 +116,7 @@ I kept the uncertain zone wider than the numbers recommended, on purpose. A scor
 | | |
 | --- | --- |
 | **96.1%** right when it gives a definite answer, on 8,205 test images ([model card](docs/MODEL_CARD.md)) | **95.9%** of answers are definite; the rest are honestly *Uncertain* |
-| **~50%** on a generator it never saw in training, and still definite 88% of the time there: its biggest known weakness ([model card](docs/MODEL_CARD.md)) | **128 px** minimum: [serving doesn't accept what training never saw](docs/ENGINEERING-DECISIONS.md) |
+| **~50%** on kinds of fakes it never saw in training, and still definite 88% of the time there: its biggest known weakness ([model card](docs/MODEL_CARD.md)) | **128 px** minimum: [serving doesn't accept what training never saw](docs/ENGINEERING-DECISIONS.md) |
 | **15 / 35** spoofed requests refused after the fix (before: 35 / 35 got through) · [story](docs/ENGINEERING-DECISIONS.md#the-rate-limit-anyone-could-walk-around) | **Flat memory** (440–470 MB) on a 512 MB server, after it grew ~10 MB per heatmap · [story](docs/ENGINEERING-DECISIONS.md#rss-lied-and-the-leak-that-wasnt) |
 | **6 MB** model, served on a shared CPU | **$0 a month**: Render, Neon, Upstash and Cloudflare free tiers |
 | **236 tests**: 216 for the server, 20 for the extension in a real browser, plus migrations checked on real Postgres in CI | **0** open security alerts (from 197) · logs deleted after **90 days** |

@@ -210,7 +210,7 @@ https://to-ai-or-not-to-ai.onrender.com/privacy
 |---|---|---|---|
 | 1.4.0 | 2026-12-02 | First store submission: site access on demand, image picker for covered photos, quill loading screen, scope notes on the verdict | Submitted 03.12.2026 |
 | 1.4.1 | 2026-12-11 | Clearer error messages: a refused image now says why (e.g. too small), the rate-limit message points to Fast mode, and a model failure gets a plain sentence | Published 13.12.2026 |
-| 1.4.2 | 2026-12-14 | Looks like the website: the same fonts, sizes and colours (shared tokens.css). The popup shows how to use it first (both right-click menus), the mode buttons say what each mode gives, bigger buttons, readable error text. A Human Made verdict now says how human, e.g. "95% human-made" | Not submitted yet |
+| 1.4.2 | 2026-12-14 | Looks like the website: the same fonts, sizes and colours (shared tokens.css). The popup shows how to use it first (both right-click menus), the mode buttons say what each mode gives, bigger buttons, readable error text. A Human Made verdict now says how human, e.g. "95% human-made" | Submitted 14.12.2026 |
 
 
 ## Review notes
