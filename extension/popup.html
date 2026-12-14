@@ -5,65 +5,64 @@
   <title>To AI or Not to AI</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="tokens.css" />
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    :root {
-      --bg: #0d0d0f; --surface: #131316; --border: #2a2a32; --border-hi: #555562;
-      --text: #f4f4f5; --muted: #a1a1aa; --dim: #52525b;
-      --ai: #c0392b; --real: #27ae60;
-      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-      --font-serif: 'IM Fell English', serif;
-    }
     body { width: 320px; background: var(--bg); color: var(--text); font-family: var(--font-mono);
-      font-size: 12px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+      font-size: var(--fs-xs); line-height: 1.5; -webkit-font-smoothing: antialiased; }
 
     .header { display: flex; align-items: center; justify-content: space-between;
-      padding: 14px 16px 12px; border-bottom: 1px solid rgba(255,255,255,0.07); }
-    .wordmark { font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.14em; }
+      padding: 14px 16px 12px; border-bottom: 1px solid var(--tint-2); }
+    .wordmark { font-weight: 600; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: var(--track-2); }
     .conn-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); transition: background .3s; }
     .conn-dot.ok { background: var(--real); }
     .conn-dot.err { background: var(--ai); }
 
     .body { padding: 16px; }
-    .access-line { font-family: var(--font-serif); font-style: italic; font-size: 14px;
-      color: var(--text); margin-bottom: 14px; min-height: 22px; }
-    .access-line.err { color: var(--ai); }
+    .access-line { font-family: var(--font-serif); font-style: italic; font-size: var(--fs-sm);
+      color: var(--text); margin-bottom: 10px; min-height: 22px; }
+    .access-line.err { color: var(--ai-text); }
 
-    .label { display: block; font-size: 9px; text-transform: uppercase; letter-spacing: .1em;
+    .label { display: block; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: var(--track-2);
       color: var(--muted); margin-bottom: 5px; }
     .field { margin-bottom: 12px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
     input[type="url"], input[type="password"] { width: 100%; background: var(--surface);
-      border: 1px solid var(--border); border-radius: 5px; padding: 8px 10px;
-      font-family: var(--font-mono); font-size: 12px; color: var(--text); outline: none; transition: border-color .2s; }
+      border: 1px solid var(--border); border-radius: var(--r-sm); padding: 8px 10px;
+      font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text); outline: none; transition: border-color .2s; }
     input:focus-visible { border-color: var(--border-hi); }
     input::placeholder { color: var(--dim); }
 
-    .seg { display: flex; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);
-      border-radius: 16px; padding: 3px; gap: 2px; }
-    .seg-btn { flex: 1; padding: 5px 8px; border: none; border-radius: 13px; background: transparent;
-      color: var(--muted); font-family: var(--font-mono); font-size: 10px; font-weight: 500;
+    /* Mode toggle: the name and what it gives you, the same as the website's header */
+    .seg { display: flex; background: var(--tint-1); border: 1px solid var(--tint-2);
+      border-radius: var(--r-lg); padding: 3px; gap: 2px; }
+    .seg-btn { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 5px 8px;
+      border: none; border-radius: calc(var(--r-lg) - 3px); background: transparent;
+      color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 500; line-height: 1.25;
       cursor: pointer; transition: background .2s, color .2s; white-space: nowrap; }
-    .seg-btn.on { background: var(--text); color: var(--bg); }
+    .seg-sub { font-weight: 400; color: var(--dim); }
+    .seg-btn.on { background: var(--text); color: var(--bg); font-weight: 600; }
+    .seg-btn.on .seg-sub { color: color-mix(in srgb, var(--bg) 75%, var(--text)); }
 
-    .rule { border: none; border-top: 1px solid rgba(255,255,255,0.05); margin: 13px 0; }
+    .rule { border: none; border-top: 1px solid var(--tint-2); margin: 10px 0; }
 
     .toggle-row { display: flex; align-items: center; justify-content: space-between; }
-    .toggle-label { font-size: 12px; }
-    .toggle-hint { font-family: var(--font-serif); font-style: italic; font-size: 11px; color: var(--muted); }
-    .toggle { position: relative; width: 36px; height: 20px; flex-shrink: 0; }
+    .toggle-label { font-size: var(--fs-xs); }
+    .toggle-hint { font-family: var(--font-serif); font-style: italic; font-size: var(--fs-sm); color: var(--muted); }
+    .toggle { position: relative; width: 40px; height: 24px; flex-shrink: 0; }
     .toggle input { position: absolute; opacity: 0; width: 100%; height: 100%; cursor: pointer; margin: 0; z-index: 1; }
-    .track { position: absolute; inset: 0; background: var(--border); border-radius: 10px; transition: background .2s; }
-    .track::after { content: ''; position: absolute; width: 14px; height: 14px; border-radius: 50%;
+    .track { position: absolute; inset: 0; background: var(--border); border-radius: var(--r-lg); transition: background .2s; }
+    .track::after { content: ''; position: absolute; width: 18px; height: 18px; border-radius: 50%;
       background: var(--muted); top: 3px; left: 3px; transition: transform .2s, background .2s; }
     .toggle input:checked + .track { background: rgba(39,174,96,0.25); }
     .toggle input:checked + .track::after { transform: translateX(16px); background: var(--real); }
     .toggle input:focus-visible + .track { outline: 1px solid var(--border-hi); outline-offset: 2px; }
-    .disclosure { font-size: 10px; color: var(--muted); margin-top: 6px; line-height: 1.6; }
+    .disclosure { font-size: var(--fs-xs); color: var(--muted); margin-top: 6px; line-height: 1.6; }
 
     details.adv summary { cursor: pointer; font-family: var(--font-serif); font-style: italic;
-      font-size: 12px; color: var(--muted); list-style: none; }
+      font-size: var(--fs-sm); color: var(--muted); list-style: none; padding: 6px 0; }
     details.adv summary::-webkit-details-marker { display: none; }
     details.adv summary::before { content: '+ '; font-family: var(--font-mono); font-style: normal; }
     details.adv[open] summary::before { content: '- '; }
@@ -71,18 +70,24 @@
     .adv-body { margin-top: 12px; }
     .adv-actions { display: flex; align-items: center; gap: 12px; }
     .btn-save { flex: 1; padding: 8px; background: var(--surface); border: 1px solid var(--border);
-      border-radius: 5px; color: var(--muted); font-family: var(--font-mono); font-size: 11px;
+      border-radius: var(--r-sm); color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-xs);
       font-weight: 600; cursor: pointer; transition: border-color .2s, color .2s; }
     .btn-save:hover { border-color: var(--border-hi); color: var(--text); }
     .link-btn { background: none; border: none; color: var(--muted); font-family: var(--font-serif);
-      font-style: italic; font-size: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+      font-style: italic; font-size: var(--fs-sm); cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
+      min-height: 32px; padding: 0 4px; }
     .link-btn:hover { color: var(--text); }
 
-    .status { font-family: var(--font-serif); font-style: italic; font-size: 11px; text-align: center;
+    .status { font-family: var(--font-serif); font-style: italic; font-size: var(--fs-sm); text-align: center;
       margin-top: 10px; min-height: 16px; color: var(--muted); }
-    .status.err { color: var(--ai); }
-    .hint { font-family: var(--font-serif); font-style: italic; font-size: 11px; color: var(--muted);
-      text-align: center; margin-top: 12px; }
+    .status.err { color: var(--ai-text); }
+    /* How to use it, first: where the extension actually lives (the right-click menu) */
+    .howto { list-style: none; border: 1px solid var(--tint-2); border-radius: var(--r-md);
+      background: var(--tint-1); padding: 8px 12px; margin-bottom: 12px; color: var(--muted); line-height: 1.5; }
+    .howto li + li { margin-top: 4px; }
+    /* While "Use your own server or key" is open, the how-to steps aside so the popup stays under Chrome's 600 px */
+    .body:has(details.adv[open]) .howto { display: none; }
+    .howto b { color: var(--text); font-weight: 500; }
 
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   </style>
@@ -96,11 +101,16 @@
   <div class="body">
     <div class="access-line" id="accessLine" role="status" aria-live="polite">Setting the stage...</div>
 
+    <ul class="howto" aria-label="How to check an image">
+      <li>Right-click an image → <b>Check with To AI or Not to AI</b></li>
+      <li>Photo covered? Right-click the page → <b>Pick an image to check…</b></li>
+    </ul>
+
     <div class="field">
-      <span class="label" id="modeLabel">Mode</span>
+      <span class="sr-only" id="modeLabel">Mode</span>
       <div class="seg" role="group" aria-labelledby="modeLabel">
-        <button class="seg-btn" id="modeFast" type="button">Fast</button>
-        <button class="seg-btn" id="modeExplain" type="button">The Mousetrap</button>
+        <button class="seg-btn" id="modeFast" type="button"><span>Fast</span><span class="seg-sub">verdict</span></button>
+        <button class="seg-btn" id="modeExplain" type="button"><span>The Mousetrap</span><span class="seg-sub">verdict + heatmap</span></button>
       </div>
     </div>
 
@@ -116,7 +126,7 @@
         <span class="track"></span>
       </label>
     </div>
-    <div class="disclosure">Switching this on asks Chrome for access to the sites you visit. Large images from those pages are then sent to the server for analysis.</div>
+    <div class="disclosure">Asks Chrome for access to the sites you visit. Large images on those pages are then sent to the server for analysis.</div>
 
     <hr class="rule" />
 
@@ -139,7 +149,6 @@
     </details>
 
     <div class="status" id="status" role="status" aria-live="polite"></div>
-    <div class="hint">Right-click any image to summon the detector.</div>
   </div>
 
   <script src="config.js"></script>

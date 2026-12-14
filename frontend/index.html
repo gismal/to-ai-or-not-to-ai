@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
@@ -42,8 +42,33 @@
       --ai: #c0392b;
       --real: #27ae60;
       --uncertain: #d4a017;
-      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-      --font-serif: 'IM Fell English', serif
+      --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+      --font-serif: 'IM Fell English', serif;
+
+      /* Design tokens: every size, spacing of letters, corner and tint on the page comes from here */
+      /* Type scale (px): 12 · 14 · 16 · 18 · 24 · 30. Nothing smaller than 12. */
+      --fs-xs: 12px;
+      --fs-sm: 14px;
+      --fs-base: 16px;
+      --fs-lg: 18px;
+      --fs-xl: 24px;
+      --fs-2xl: 30px;
+      /* Letter spacing: subtle · labels · small caps · stage directions */
+      --track-1: .05em;
+      --track-2: .1em;
+      --track-3: .2em;
+      --track-4: .4em;
+      /* Corners: chips and keys · cards and buttons · big panels · pills */
+      --r-sm: 4px;
+      --r-md: 8px;
+      --r-lg: 16px;
+      --r-full: 999px;
+      /* Tints of the text colour: faint fills, hairlines, strong lines, decorations */
+      --tint-1: rgba(255, 255, 255, .03);
+      --tint-2: rgba(255, 255, 255, .06);
+      --line: rgba(255, 255, 255, .1);
+      --line-hi: rgba(255, 255, 255, .5);
+      --ornament: rgba(255, 255, 255, .16)
     }
 
     html {
@@ -58,7 +83,7 @@
     body {
       background: var(--bg);
       color: var(--text);
-      font: 13px/1.5 var(--font-mono);
+      font: var(--fs-sm)/1.5 var(--font-mono);
       -webkit-font-smoothing: antialiased;
       overflow-x: hidden
     }
@@ -70,7 +95,12 @@
       --border-hi: #8a7255;
       --text: #f0e4c4;
       --muted: #b89c70;
-      --dim: #a08560
+      --dim: #a08560;
+      --tint-1: rgba(240, 228, 196, .04);
+      --tint-2: rgba(240, 228, 196, .08);
+      --line: rgba(240, 228, 196, .14);
+      --line-hi: rgba(240, 228, 196, .5);
+      --ornament: rgba(240, 228, 196, .2)
     }
 
     body.first-folio .topbar {
@@ -87,7 +117,7 @@
       top: 0;
       z-index: 100;
       height: 52px;
-      border-bottom: 1px solid rgba(255, 255, 255, .08);
+      border-bottom: 1px solid var(--tint-2);
       background: rgba(13, 13, 15, .85);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
@@ -101,36 +131,53 @@
       background: none;
       border: 0;
       color: inherit;
-      font: 600 14px var(--font-mono);
+      font: 600 var(--fs-sm) var(--font-mono);
       text-transform: uppercase;
-      letter-spacing: .15em;
+      letter-spacing: var(--track-2);
       cursor: pointer
     }
 
+    /* Mode toggle: each button names the mode and says what it gives you, on two lines */
     .seg {
       display: flex;
-      background: rgba(255, 255, 255, .03);
-      border: 1px solid rgba(255, 255, 255, .08);
-      border-radius: 20px;
-      padding: 4px;
+      background: var(--tint-1);
+      border: 1px solid var(--tint-2);
+      border-radius: var(--r-lg);
+      padding: 3px;
       gap: 2px
     }
 
     .seg-btn {
-      padding: 4px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 3px 16px;
       border: 0;
-      border-radius: 16px;
+      /* inner corner = outer corner minus the gap, so the curves stay parallel */
+      border-radius: calc(var(--r-lg) - 3px);
       background: transparent;
       color: var(--muted);
-      font-size: 11px;
+      font-size: var(--fs-xs);
       font-weight: 500;
+      line-height: 1.2;
+      white-space: nowrap;
       cursor: pointer;
       transition: background-color .2s, color .2s
     }
 
+    .seg-sub {
+      font-weight: 400;
+      color: var(--dim)
+    }
+
     .seg-btn.on {
       background: var(--text);
-      color: var(--bg)
+      color: var(--bg);
+      font-weight: 600
+    }
+
+    .seg-btn.on .seg-sub {
+      color: color-mix(in srgb, var(--bg) 75%, var(--text))
     }
 
     .topbar-right {
@@ -144,11 +191,11 @@
       align-items: center;
       gap: 8px;
       background: transparent;
-      border: 1px solid rgba(255, 255, 255, .1);
-      border-radius: 16px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
       padding: 4px 12px;
       color: var(--muted);
-      font-size: 11px;
+      font-size: var(--fs-xs);
       cursor: pointer;
       transition: border-color .2s, color .2s
     }
@@ -176,13 +223,13 @@
       width: 270px;
       background: var(--surface);
       border: 1px solid var(--border-hi);
-      border-radius: 8px;
+      border-radius: var(--r-md);
       padding: 14px;
       z-index: 120
     }
 
     .access-note {
-      font: italic 14px/1.5 var(--font-serif);
+      font: italic var(--fs-sm)/1.5 var(--font-serif);
       color: var(--muted);
       margin-bottom: 12px
     }
@@ -198,7 +245,7 @@
       background: none;
       border: 0;
       color: var(--muted);
-      font: italic 13px var(--font-serif);
+      font: italic var(--fs-sm) var(--font-serif);
       cursor: pointer;
       text-decoration: underline;
       text-underline-offset: 3px
@@ -221,10 +268,10 @@
       align-items: center;
       gap: 16px;
       margin: 48px 0 22px;
-      font-size: 15px;
+      font-size: var(--fs-sm);
       text-transform: uppercase;
-      letter-spacing: .25em;
-      color: rgba(255, 255, 255, .45);
+      letter-spacing: var(--track-3);
+      color: var(--muted);
       user-select: none
     }
 
@@ -233,7 +280,7 @@
       content: '';
       flex: 1;
       height: 1px;
-      background: rgba(255, 255, 255, .05)
+      background: var(--tint-2)
     }
 
     /* Hero */
@@ -293,30 +340,30 @@
 
     .ornament {
       font-family: var(--font-serif);
-      color: rgba(255, 255, 255, .14);
-      font-size: 22px;
-      letter-spacing: .6em;
+      color: var(--ornament);
+      font-size: var(--fs-xl);
+      letter-spacing: var(--track-4);
       margin: 18px 0;
       user-select: none
     }
 
     .playbill-quote {
       font: italic 400 clamp(1.9rem, 4.5vw, 3rem)/1.2 var(--font-serif);
-      letter-spacing: .01em;
+      letter-spacing: var(--track-1);
       max-width: 520px;
       margin-bottom: 14px
     }
 
     .playbill-attribution {
-      font-size: 12px;
-      color: rgba(255, 255, 255, .55);
+      font-size: var(--fs-xs);
+      color: var(--muted);
       text-transform: uppercase;
-      letter-spacing: .25em;
+      letter-spacing: var(--track-3);
       margin-bottom: 28px
     }
 
     .playbill-plain {
-      font-size: 13px;
+      font-size: var(--fs-sm);
       line-height: 1.7;
       color: var(--muted);
       max-width: 420px;
@@ -328,16 +375,16 @@
     }
 
     .playbill-byline {
-      font: italic 16px var(--font-serif);
-      color: rgba(255, 255, 255, .55);
+      font: italic var(--fs-base) var(--font-serif);
+      color: var(--muted);
       margin-bottom: 6px
     }
 
     .playbill-edition {
-      font-size: 10px;
-      color: rgba(255, 255, 255, .5);
+      font-size: var(--fs-xs);
+      color: var(--muted);
       text-transform: uppercase;
-      letter-spacing: .3em
+      letter-spacing: var(--track-3)
     }
 
     .scroll-cue {
@@ -346,15 +393,17 @@
       left: 50%;
       transform: translateX(-50%);
       display: flex;
-      flex-direction: column;
       align-items: center;
-      gap: 6px;
+      gap: 10px;
       background: none;
-      border: 0;
-      color: rgba(255, 255, 255, .5);
-      font-size: 15px;
+      border: 1px solid var(--border-hi);
+      border-radius: var(--r-full);
+      padding: 10px 24px;
+      color: var(--text);
+      font-size: var(--fs-sm);
       text-transform: uppercase;
-      letter-spacing: .2em;
+      letter-spacing: var(--track-3);
+      white-space: nowrap;
       cursor: pointer;
       animation: scrollPulse 2.5s infinite ease-in-out
     }
@@ -375,8 +424,8 @@
 
     /* Drop zone */
     .drop {
-      border: 1px dashed rgba(255, 255, 255, .12);
-      border-radius: 8px;
+      border: 1px dashed var(--dim);
+      border-radius: var(--r-md);
       text-align: center;
       position: relative;
       background: var(--surface);
@@ -390,8 +439,8 @@
 
     .drop:hover,
     .drop.over {
-      border-color: rgba(255, 255, 255, .5);
-      background: rgba(255, 255, 255, .03)
+      border-color: var(--line-hi);
+      background: var(--tint-1)
     }
 
     .drop input {
@@ -404,12 +453,12 @@
     }
 
     .drop-primary {
-      font: italic 22px var(--font-serif);
+      font: italic var(--fs-xl) var(--font-serif);
       margin-bottom: 6px
     }
 
     .drop-hint {
-      font-size: 11px;
+      font-size: var(--fs-xs);
       color: var(--muted)
     }
 
@@ -433,9 +482,9 @@
         top: 0;
         width: 186px;
         font: italic larger var(--font-serif);
-        color: rgba(255, 255, 255, .5);
+        color: var(--muted);
         line-height: 1.7;
-        border-left: 1px solid rgba(255, 255, 255, .05);
+        border-left: 1px solid var(--tint-2);
         padding-left: 14px
       }
     }
@@ -447,7 +496,7 @@
     }
 
     .samples-label {
-      font: italic 13px var(--font-serif);
+      font: italic var(--fs-sm) var(--font-serif);
       color: var(--muted);
       margin-bottom: 10px
     }
@@ -462,7 +511,7 @@
     .sample {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 6px;
+      border-radius: var(--r-md);
       padding: 0;
       width: min(112px, calc((100vw - 56px) / 3));
       cursor: pointer;
@@ -486,23 +535,23 @@
 
     .sample span {
       display: block;
-      font-size: 10px;
+      font-size: var(--fs-xs);
       padding: 5px 4px;
-      letter-spacing: .04em
+      letter-spacing: var(--track-1)
     }
 
     /* URL, inputs, buttons */
     .url-toggle {
       text-align: center;
       margin-top: 14px;
-      font-size: 11px
+      font-size: var(--fs-xs)
     }
 
     .url-toggle>button {
       background: transparent;
       border: 0;
       color: var(--muted);
-      font-size: 11px;
+      font-size: var(--fs-xs);
       cursor: pointer;
       text-decoration: underline;
       text-underline-offset: 3px;
@@ -525,9 +574,9 @@
       width: 100%;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 6px;
+      border-radius: var(--r-md);
       padding: 10px 12px;
-      font: 13px var(--font-mono);
+      font: var(--fs-sm) var(--font-mono);
       color: var(--text);
       outline: none;
       transition: border-color .2s
@@ -546,9 +595,9 @@
     .btn-retry {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 6px;
+      border-radius: var(--r-md);
       padding: 10px 14px;
-      font-size: 11px;
+      font-size: var(--fs-xs);
       font-weight: 600;
       color: var(--muted);
       cursor: pointer;
@@ -566,7 +615,7 @@
     .btn-reset {
       flex: 1;
       padding: 12px;
-      font-size: 12px
+      font-size: var(--fs-xs)
     }
 
     .btn-hint {
@@ -578,7 +627,7 @@
     .aside-note {
       font-family: var(--font-serif);
       font-style: italic;
-      font-size: 14px;
+      font-size: var(--fs-sm);
       color: var(--muted);
       text-align: center;
       margin: -8px 0 18px
@@ -586,11 +635,11 @@
 
     /* Error + loader */
     .err {
-      font-size: 12px;
+      font-size: var(--fs-xs);
       color: #e0584a;
       background: rgba(192, 57, 43, .07);
       border: 1px solid rgba(192, 57, 43, .25);
-      border-radius: 6px;
+      border-radius: var(--r-md);
       padding: 12px 16px;
       margin-top: 16px;
       display: flex;
@@ -614,8 +663,9 @@
     }
 
     .elapsed {
-      font-size: 11px;
-      color: var(--muted)
+      font-size: var(--fs-xs);
+      color: var(--muted);
+      font-variant-numeric: tabular-nums
     }
 
     .sr-only {
@@ -646,7 +696,7 @@
       width: 0;
       overflow: hidden;
       white-space: nowrap;
-      font: italic 18px/24px var(--font-serif);
+      font: italic var(--fs-lg)/24px var(--font-serif);
       color: var(--text)
     }
 
@@ -697,7 +747,7 @@
       inset: 0;
       z-index: 20;
       overflow: hidden;
-      border-radius: 8px
+      border-radius: var(--r-md)
     }
 
     .curtain.opening {
@@ -807,13 +857,13 @@
     }
 
     .curtain-line {
-      font: italic 22px/1.3 var(--font-serif);
+      font: italic var(--fs-xl)/1.3 var(--font-serif);
       color: #f0e4c4;
       animation: fadeIn .6s ease
     }
 
     .curtain-note {
-      font-size: 11px;
+      font-size: var(--fs-xs);
       line-height: 1.6;
       color: rgba(240, 228, 196, .65);
       max-width: 300px
@@ -866,15 +916,15 @@
 
     .broadside-ornament {
       font-family: var(--font-serif);
-      color: rgba(255, 255, 255, .14);
-      font-size: 20px;
-      letter-spacing: .5em;
+      color: var(--ornament);
+      font-size: var(--fs-lg);
+      letter-spacing: var(--track-4);
       margin-bottom: 16px;
       user-select: none
     }
 
     .broadside-verdict {
-      font-size: 30px;
+      font-size: var(--fs-2xl);
       font-weight: 700;
       letter-spacing: -.02em;
       line-height: 1;
@@ -894,46 +944,56 @@
     }
 
     .broadside-heraldry {
-      font: italic 15px var(--font-serif);
-      color: rgba(255, 255, 255, .6);
-      letter-spacing: .08em;
+      font: italic var(--fs-sm) var(--font-serif);
+      color: var(--muted);
+      letter-spacing: var(--track-2);
       margin-bottom: 14px
     }
 
     .broadside-sub {
-      font: italic 17px var(--font-serif);
+      font: italic var(--fs-base) var(--font-serif);
       color: var(--muted);
       margin-bottom: 22px
     }
 
     .broadside-note {
-      font-size: 12px;
+      font-size: var(--fs-xs);
       color: var(--muted);
-      letter-spacing: .04em;
+      letter-spacing: var(--track-1);
       margin: -12px 0 22px
     }
 
     .broadside-rule {
-      color: rgba(255, 255, 255, .12);
-      font-size: 10px;
-      letter-spacing: .4em;
+      color: var(--ornament);
+      font-size: var(--fs-xs);
+      letter-spacing: var(--track-4);
       margin: 10px 0;
       user-select: none
     }
 
     .broadside-meta {
-      font-size: 13px;
-      color: rgba(255, 255, 255, .6);
-      margin-bottom: 22px
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: baseline;
+      row-gap: 4px;
+      font-size: var(--fs-sm);
+      color: var(--muted);
+      margin-bottom: 22px;
+      font-variant-numeric: tabular-nums
+    }
+
+    .broadside-meta > span {
+      white-space: nowrap
     }
 
     .serif-detail {
-      font: italic 17px var(--font-serif)
+      font: italic var(--fs-base) var(--font-serif)
     }
 
     .sep {
       margin: 0 10px;
-      color: rgba(255, 255, 255, .2)
+      color: var(--ornament)
     }
 
     .conf {
@@ -947,19 +1007,20 @@
     }
 
     .conf-label {
-      font: italic 12px var(--font-serif);
+      font: italic var(--fs-xs) var(--font-serif);
       color: var(--muted)
     }
 
     .conf-score {
-      font-size: 12px;
-      font-weight: 600
+      font-size: var(--fs-xs);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums
     }
 
     .conf-track {
       position: relative;
       height: 4px;
-      border-radius: 2px;
+      border-radius: var(--r-sm);
       margin-bottom: 10px;
       background: linear-gradient(90deg, rgba(39, 174, 96, .55), rgba(212, 160, 23, .55) 55%, rgba(192, 57, 43, .55))
     }
@@ -970,7 +1031,7 @@
       bottom: -2px;
       border-left: 1px solid var(--muted);
       border-right: 1px solid var(--muted);
-      background: rgba(255, 255, 255, .06)
+      background: var(--tint-2)
     }
 
     .conf-marker {
@@ -986,10 +1047,10 @@
     .conf-zones {
       display: flex;
       justify-content: space-between;
-      font-size: 9px;
+      font-size: var(--fs-xs);
       color: var(--muted);
       text-transform: uppercase;
-      letter-spacing: .1em;
+      letter-spacing: var(--track-2);
       font-weight: 600;
       margin-bottom: 28px
     }
@@ -1007,9 +1068,9 @@
       transform: translateX(-50%);
       background: #1c1c22;
       border: 1px solid var(--border-hi);
-      border-radius: 5px;
+      border-radius: var(--r-sm);
       padding: 8px 12px;
-      font: italic 400 11px/1.6 var(--font-serif);
+      font: italic 400 var(--fs-xs)/1.6 var(--font-serif);
       color: var(--text);
       width: min(230px, 80vw);
       text-align: center;
@@ -1042,30 +1103,30 @@
 
     .rule {
       border: 0;
-      border-top: 1px solid rgba(255, 255, 255, .07);
+      border-top: 1px solid var(--tint-2);
       margin: 0 0 28px
     }
 
     .sec {
-      font-size: 10px;
+      font-size: var(--fs-xs);
       font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: .1em;
+      letter-spacing: var(--track-2);
       color: var(--muted);
       margin-bottom: 12px
     }
 
     .fleuron {
       text-align: center;
-      color: rgba(255, 255, 255, .2);
-      font: 20px var(--font-serif);
+      color: var(--ornament);
+      font: var(--fs-lg) var(--font-serif);
       margin: 36px 0 4px
     }
 
     /* Slider + images */
     .slider {
       position: relative;
-      border-radius: 8px;
+      border-radius: var(--r-md);
       overflow: hidden;
       cursor: col-resize;
       user-select: none;
@@ -1117,7 +1178,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 12px;
+      font-size: var(--fs-xs);
       color: #000;
       font-weight: 700;
       box-shadow: 0 2px 8px rgba(0, 0, 0, .5);
@@ -1125,7 +1186,7 @@
     }
 
     .slider-hint {
-      font-size: 10px;
+      font-size: var(--fs-xs);
       color: var(--muted);
       text-align: center;
       margin-bottom: 28px
@@ -1133,7 +1194,7 @@
 
     .img-box {
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: var(--r-md);
       overflow: hidden;
       line-height: 0;
       margin-bottom: 28px
@@ -1155,8 +1216,8 @@
     }
 
     .epilogue {
-      font: italic 17px var(--font-serif);
-      color: rgba(255, 255, 255, .55);
+      font: italic var(--fs-base) var(--font-serif);
+      color: var(--muted);
       text-align: center;
       margin-bottom: 12px
     }
@@ -1172,22 +1233,22 @@
       align-items: center;
       justify-content: center;
       gap: 8px;
-      font-size: 10px;
-      color: rgba(255, 255, 255, .55);
+      font-size: var(--fs-xs);
+      color: var(--muted);
       text-transform: uppercase;
-      letter-spacing: .08em
+      letter-spacing: var(--track-2)
     }
 
     .feedback-btn {
       background: transparent;
       border: 0;
       cursor: pointer;
-      font-size: 18px;
+      font-size: var(--fs-lg);
       line-height: 1;
       min-width: 44px;
       min-height: 44px;
-      color: rgba(255, 255, 255, .6);
-      border-radius: 4px;
+      color: var(--muted);
+      border-radius: var(--r-sm);
       transition: color .2s
     }
 
@@ -1204,8 +1265,8 @@
     }
 
     .feedback-noted {
-      font: italic 12px var(--font-serif);
-      color: rgba(255, 255, 255, .55)
+      font: italic var(--fs-xs) var(--font-serif);
+      color: var(--muted)
     }
 
     /* Extension section */
@@ -1219,14 +1280,14 @@
       background: none;
       border: 0;
       color: var(--muted);
-      font-size: 11px;
+      font-size: var(--fs-xs);
       font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: .1em
+      letter-spacing: var(--track-2)
     }
 
     .ext-chevron {
-      font-size: 10px;
+      font-size: var(--fs-xs);
       transition: transform .2s
     }
 
@@ -1238,36 +1299,42 @@
     }
 
     .ext-step {
-      background: rgba(255, 255, 255, .02);
+      background: var(--tint-1);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: var(--r-md);
       padding: 18px
     }
 
     .ext-step-num {
-      font: italic 13px var(--font-serif);
+      font: italic var(--fs-sm) var(--font-serif);
       color: var(--dim);
       margin-bottom: 10px
     }
 
     .ext-step-title {
-      font-size: 12px;
+      font-size: var(--fs-xs);
       font-weight: 600;
       margin-bottom: 7px
     }
 
     .ext-step-desc {
-      font-size: 12px;
+      font-size: var(--fs-xs);
       color: var(--muted);
       line-height: 1.7
     }
 
+    .ext-step-desc a {
+      color: var(--text);
+      text-underline-offset: 3px;
+      text-decoration-color: var(--dim)
+    }
+
     .colophon {
       text-align: center;
-      font-size: 11px;
+      font-size: var(--fs-xs);
       color: var(--muted);
       margin-top: 14px;
-      letter-spacing: .05em
+      letter-spacing: var(--track-1)
     }
 
     .colophon a {
@@ -1281,11 +1348,11 @@
     }
 
     .anno-domini {
-      font-size: 10px;
-      color: rgba(255, 255, 255, .6);
+      font-size: var(--fs-xs);
+      color: var(--muted);
       text-align: center;
       margin-top: 28px;
-      letter-spacing: .2em;
+      letter-spacing: var(--track-3);
       text-transform: uppercase
     }
 
@@ -1309,15 +1376,15 @@
     }
 
     .soliloquy-content p {
-      font: italic 18px/2.1 var(--font-serif);
-      color: rgba(255, 255, 255, .65)
+      font: italic var(--fs-lg)/2.1 var(--font-serif);
+      color: var(--muted)
     }
 
     .soliloquy-dismiss {
-      font-size: 9px;
-      color: rgba(255, 255, 255, .5);
+      font-size: var(--fs-xs);
+      color: var(--muted);
       text-transform: uppercase;
-      letter-spacing: .2em;
+      letter-spacing: var(--track-3);
       margin-top: 40px
     }
 
@@ -1326,7 +1393,7 @@
       bottom: 24px;
       left: 24px;
       z-index: 50;
-      opacity: .35;
+      opacity: .8;
       transition: opacity .3s
     }
 
@@ -1336,8 +1403,8 @@
     }
 
     .prompters-label {
-      font: italic 9px var(--font-serif);
-      color: rgba(255, 255, 255, .55);
+      font: italic var(--fs-xs) var(--font-serif);
+      color: var(--muted);
       margin-bottom: 7px
     }
 
@@ -1345,18 +1412,49 @@
       display: flex;
       align-items: center;
       gap: 7px;
-      font-size: 10px;
-      color: rgba(255, 255, 255, .55);
+      font-size: var(--fs-xs);
+      color: var(--muted);
       margin-bottom: 4px
     }
 
     kbd {
-      background: rgba(255, 255, 255, .06);
-      border: 1px solid rgba(255, 255, 255, .1);
-      border-radius: 3px;
+      background: var(--tint-2);
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
       padding: 1px 5px;
-      font: 9px var(--font-mono);
-      color: rgba(255, 255, 255, .55)
+      font: var(--fs-xs) var(--font-mono);
+      color: var(--muted)
+    }
+
+    /* Touch screens: fingers need bigger targets than a mouse (WCAG 2.2 asks for 24px at least) */
+    @media (pointer: coarse) {
+      .seg-btn,
+      .access-chip {
+        min-height: 32px
+      }
+
+      .zone-tip {
+        padding: 6px 0
+      }
+
+      .ext-header {
+        min-height: 44px
+      }
+    }
+
+    /* The drop zone speaks to the device in hand: drag-and-drop and Ctrl+V on a computer, a tap on a phone */
+    .only-touch {
+      display: none
+    }
+
+    @media (hover: none) and (pointer: coarse) {
+      .only-touch {
+        display: inline
+      }
+
+      .only-mouse {
+        display: none
+      }
     }
 
     /* Focus + motion */
@@ -1369,7 +1467,7 @@
     }
 
     .drop:focus-within {
-      border-color: rgba(255, 255, 255, .5);
+      border-color: var(--line-hi);
       outline: 1px solid var(--border-hi);
       outline-offset: 3px
     }
@@ -1395,18 +1493,23 @@
       }
 
       .topbar {
-        padding: 0 16px;
+        padding: 0 12px;
         gap: 8px
       }
 
       .wordmark {
-        font-size: 11px;
-        letter-spacing: .08em
+        font-size: var(--fs-xs);
+        letter-spacing: 0;
+        white-space: nowrap
       }
 
       .seg-btn {
-        padding: 4px 8px;
-        font-size: 10px
+        padding: 3px 6px;
+        font-size: var(--fs-xs)
+      }
+
+      .access-chip {
+        padding: 4px 9px
       }
 
       .playbill-quote {
@@ -1426,7 +1529,7 @@
       }
 
       .broadside-verdict {
-        font-size: 24px
+        font-size: var(--fs-xl)
       }
 
       .access-pop {
@@ -1436,6 +1539,18 @@
       .err {
         flex-direction: column;
         align-items: flex-start
+      }
+    }
+
+    /* The narrowest phones (360-380 px): the access chip keeps only its dot, so the header fits */
+    @media (max-width:380px) {
+      .chip-label {
+        display: none
+      }
+
+      .access-chip {
+        min-width: 32px;
+        justify-content: center
       }
     }
   </style>
@@ -1511,10 +1626,12 @@
   "All the world's a stage. This one's loading.",
 ];
 
+    const STORE_URL = 'https://chromewebstore.google.com/detail/to-ai-or-not-to-ai/ilofiejdomcendcdpcomconmjlfdeapl';
+
     const EXT_ACTS = [
-      ['Act I', 'Install the extension', 'Coming soon to the Chrome Web Store. Until then, load it unpacked in developer mode.'],
-      ['Act II', 'Ready from the first moment', 'The public demo is built in. For higher limits, add your own server or key under "Use your own server or key" in the popup.'],
-      ['Act III', 'Right-click any image', 'Summon the detector on any canvas across the wide web.'],
+      ['Act I', 'Install the extension', <>Free on the <a href={STORE_URL} target="_blank" rel="noopener noreferrer">Chrome Web Store</a>. One click and it's in your browser.</>],
+      ['Act II', 'Ready to serve right away', 'The free demo is already set up. You can use it as soon as it is installed. If you run your own server, you can add its address in the popup'],
+      ['Act III', 'Right-click any image', 'Summon the detector on any image,anywhere the wide web.'],
       ['Act IV', 'Behold the verdict', 'A popup reveals the truth: confidence scores and GradCAM heatmaps.'],
       ['Act V', 'Enable passive mode', 'Let the extension badge AI images silently as you browse, without a right-click.'],
     ];
@@ -1677,9 +1794,12 @@
 
       return (
         <div className="topbar-right" ref={box}>
-          <button className="access-chip" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <button className="access-chip" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
+            aria-label={usingDemo ? 'Access: demo' : 'Access: your key'}>
             <span className={`access-dot ${usingDemo ? '' : 'own'}`} />
-            {usingDemo ? <>Demo<span className="hide-sm"> access</span></> : <><span className="hide-sm">Your </span>key</>}
+            <span className="chip-label">
+              {usingDemo ? <>Demo<span className="hide-sm"> access</span></> : <><span className="hide-sm">Your </span>key</>}
+            </span>
           </button>
           {open && (
             <div className="access-pop" role="dialog" aria-label="Access">
@@ -1754,7 +1874,10 @@
               strokeLinecap="round" strokeLinejoin="round" style={{ marginBottom: 12, opacity: 0.45 }} aria-hidden="true">
               <path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z" /><line x1="16" y1="8" x2="2" y2="22" /><line x1="17.5" y1="15" x2="9" y2="15" />
             </svg>
-            <div className="drop-primary">Hark! Drop thy image here, or Ctrl+V</div>
+            <div className="drop-primary">
+              <span className="only-mouse">Hark! Drop thy image here, or Ctrl+V</span>
+              <span className="only-touch">Hark! Tap to choose thy image</span>
+            </div>
             <div className="drop-hint">A blank canvas awaits · JPEG · PNG · WebP · photographs only</div>
           </div>
           <div className="gloss">Tread the boards: place thy image upon the stage for examination by the learned engine.</div>
@@ -1903,8 +2026,7 @@
             {HERALDRY[pred]}{isDefinite(pred) && ` · ${(certainty(pred, confidence) * 100).toFixed(1)}% by the model's reckoning`}
           </div>
           <div className="broadside-sub">{SUBS[pred]}</div>
-          <div className="broadside-note">A probability, not proof. Weigh it alongside other evidence.</div>
-          <div className="broadside-note">Built for photographs: screenshots, drawings and edited photos are outside what it can judge.</div>
+          <div className="broadside-note">A probability, not proof. Built for photographs: screenshots, drawings and edited photos are outside what it can judge.</div>
           {result.familiar === false && (
             <div className="broadside-note">This image looks unlike anything the model was trained on, so it won't give a definite answer.</div>
           )}
@@ -1920,7 +2042,9 @@
           <div className="gloss-anchor conf">
             <div className="conf-row">
               <span className="conf-label">Soliloquy</span>
-              <span className="conf-score">{(confidence * 100).toFixed(1)}% machine-made</span>
+              <span className="conf-score">
+                {pred === 'REAL' ? `${((1 - confidence) * 100).toFixed(1)}% human-made` : `${(confidence * 100).toFixed(1)}% machine-made`}
+              </span>
             </div>
             <div className="conf-track">
               {/* the uncertain zone: must match MODEL_THRESHOLD (0.75) and GRAY_AREA_MARGIN (0.35) on Render */}
@@ -1978,6 +2102,8 @@
           <div className="anno-domini">To AI or Not to AI · Anno Domini MMXXVI{modelVersion && ` · model ${modelVersion}`}</div>
           <div className="colophon">
             <a href="/privacy">Privacy</a>
+            <span className="sep" aria-hidden="true">·</span>
+            <a href={STORE_URL} target="_blank" rel="noopener noreferrer">Chrome extension</a>
             <span className="sep" aria-hidden="true">·</span>
             <a href="https://github.com/gismal/to-ai-or-not-to-ai" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
           </div>
@@ -2183,9 +2309,14 @@
             <button className="wordmark" onClick={home}>To AI or Not to AI</button>
             <div className="seg" role="group" aria-label="Analysis mode">
               <button className={`seg-btn ${mode === 'predict' ? 'on' : ''}`} aria-pressed={mode === 'predict'}
-                title="Instant result, classification only (F)" onClick={() => chooseMode('predict')}>Fast</button>
+                title="Instant result, classification only (F)" onClick={() => chooseMode('predict')}>
+                <span>Fast</span><span className="seg-sub">verdict</span>
+              </button>
               <button className={`seg-btn ${mode === 'explain' ? 'on' : ''}`} aria-pressed={mode === 'explain'}
-                title="Wherein I'll catch the conscience of the machine (E)" onClick={() => chooseMode('explain')}><span className="hide-sm">The </span>Mousetrap</button>
+                title="Verdict plus a heatmap of where the model looked, a few seconds slower (E)" onClick={() => chooseMode('explain')}>
+                <span><span className="hide-sm">The </span>Mousetrap</span>
+                <span className="seg-sub"><span className="hide-sm">verdict </span>+ heatmap</span>
+              </button>
             </div>
             <AccessMenu apiKey={apiKey} open={accessOpen} setOpen={setAccessOpen} onSave={saveKey} />
           </nav>
@@ -2198,7 +2329,7 @@
                 <p>The slings and arrows of outrageous training data,</p>
                 <p>Or to take arms against a sea of pixels,</p>
                 <p>And by opposing, generate them.</p>
-                <div className="soliloquy-dismiss">[Press any key to return to thy inquiry]</div>
+                <div className="soliloquy-dismiss">[Press any key to return to thy enquiry]</div>
               </div>
             </div>
           )}
@@ -2216,8 +2347,8 @@
                 <p className="playbill-plain">Upload a photograph. The model says AI-made, human-made, or honestly not sure, and shows you where it looked.</p>
                 <div className="ornament" style={{ fontSize: 11, letterSpacing: '.4em' }} aria-hidden="true">══════════════════</div>
                 <div className="playbill-byline">A Philosophical Enquiry in Five Acts</div>
-                <div className="playbill-edition">Presented at the Globe Theatre of the Web</div>
-                <button className="scroll-cue" onClick={() => scrollToTool()}><span>Begin thy inquiry</span><span aria-hidden="true">↓</span></button>
+                <div className="playbill-edition">As it is now acted at the Globe Theatre of the Web</div>
+                <button className="scroll-cue" onClick={() => scrollToTool()}><span>Begin thy enquiry</span><span aria-hidden="true">↓</span></button>
               </section>
             )}
 
