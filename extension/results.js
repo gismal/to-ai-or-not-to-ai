@@ -155,7 +155,10 @@ function showResult({ imageUrl, filename, result, apiUrl, mode }) {
   if (cached) nodes.push(el('span', 'serif', parts[4]));
   nodes.forEach((n, i) => { if (i) meta.append(el('span', 'sep', '·')); meta.append(n); });
 
-  $('confScore').textContent = `${(confidence * 100).toFixed(1)}% machine-made`;
+  // the number speaks the verdict's language: a Human Made verdict shows how human, not how machine
+  $('confScore').textContent = pred === 'REAL'
+    ? `${((1 - confidence) * 100).toFixed(1)}% human-made`
+    : `${(confidence * 100).toFixed(1)}% machine-made`;
   setTimeout(() => { $('confMarker').style.left = `${confidence * 100}%`; }, 60);
 
   renderImages(imageUrl, heat);
