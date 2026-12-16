@@ -6,8 +6,8 @@ very different images land far away.
 The region is summarized by one centre per class and a shared spread and an image's
 distance from the nearest centre (a Mahalanobis distance) says how unfamiliar it is.
 When enforced (FAMILIARITY_ENFORCE=true), an unfamiliar image loses its definite verdict.
-By default it runs in shadow mode: every image is measured and counted in the metrics, but no verdict changes.
-
+By default it runs in shadow mode, means every image is measured and counted in the metrics, but no verdict changes.
+Why: docs/ENGINEERING-DOCS.md#a-familiarity-check-that-ships-switched-off
 
 The statistics come from scripts/training/familiarity.py and live in models/familiarity.npz.
 """
@@ -26,7 +26,7 @@ def mahalanobis(
     """
     Distance from each row of 'features' (n, d) to the nearest of 'means' (k,d)
     I used Mahalanobis because it first learns how much each number usually varies and which ones move together, then it
-    measures distance relative to that. It catches unusual combinations. See more detail in ENGINEERING.md
+    measures distance relative to that. It catches unusual combinations. See more detail in ENGINEERING-DECISIONS.md
     """
     diffs = features[:, None, :] - means[None, :, :]  # (n, k, d)
     #  for each of the n images, for each of the k classes, compute the squared Mahalanobis distance
@@ -41,7 +41,6 @@ def mahalanobis(
 class FamiliarityCheck:
     """
     Class centres, shared precision and the cut-off, fitted once on training and validation images
-
     """
 
     means: np.ndarray  # (classes, features)
