@@ -295,7 +295,7 @@ New learnings that changed my brain chemistry:
 <details>
 <summary><i>Future work, if I kept going (v3)</i></summary>
 
-Native-resolution patches, processing videos, making it work on social media like Instagram and X, frequency features, C2PA provenance, new generators in every retraining, a human-approved retraining loop.
+Native-resolution patches, processing videos, making it work better, more accurate on social media like Instagram and X, frequency features, C2PA provenance, new generators in every retraining, a human-approved retraining loop.
 </details>
 
 **A finished project, shared as it is.** The code is MIT-licensed, and issues stay open for anyone who finds something.
