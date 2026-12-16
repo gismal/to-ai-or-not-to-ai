@@ -1,5 +1,5 @@
 """
-Feedback domain: submit user corrections
+Defines the Feedback domain that submits user corrections
 """
 
 from fastapi import APIRouter, Depends, status
@@ -31,6 +31,9 @@ async def create_user_feedback(
     payload: FeedbackCreateRequest,
     service: FeedbackService = Depends(get_feedback_service),
 ):
+    """
+    Gets the user feedback and brings it to the FeedbackService
+    """
     await service.register_feedback(payload)
     return FeedbackResponse(
         filename=payload.filename, message="Feedback received and saved"

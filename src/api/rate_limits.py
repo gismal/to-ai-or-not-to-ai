@@ -133,6 +133,9 @@ def demo_limit(scope: str, limit: int | None = None, window: int = 60):
     async def dependency(
         request: Request, api_key: str = Depends(verify_public_key)
     ) -> None:
+        """
+        Verifies the public key and applies the demo rate limit
+        """
         await charge_demo(request, api_key, scope, limit=limit, window=window)
 
     return dependency

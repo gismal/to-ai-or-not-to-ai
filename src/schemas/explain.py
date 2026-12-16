@@ -1,3 +1,7 @@
+"""
+BaseModel for Explain Response
+"""
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.core.enums import InferenceStatus, PredictionLabel

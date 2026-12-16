@@ -1,3 +1,7 @@
+"""
+BaseModel for Feedback Creation Request
+"""
+
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field

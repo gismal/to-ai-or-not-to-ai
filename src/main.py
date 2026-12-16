@@ -69,7 +69,7 @@ async def lifespan(app: FastAPI):
       3. ONNX predictor + familiarity check
       4. InferenceService (receives cache, not arq_pool)
       5. ExplainabilityService
-      6. Log retention: a background task, now and daily
+      6. Log retention: a background task, now and daily. Cleanup in 90 days.
 
     Shutdown:
         Stop retention task, close both Redis clients
@@ -275,4 +275,7 @@ app.mount("/static", StaticFiles(directory="frontend"), name="static")
 
 @app.get("/", include_in_schema=False)
 async def serve_playground():
+    """
+    Brings the frontend's index.html to the root URL that the extension opens in a browser.
+    """
     return FileResponse("frontend/index.html")

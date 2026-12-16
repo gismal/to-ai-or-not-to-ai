@@ -1,3 +1,7 @@
+"""
+BaseModel for Label Request and Response
+"""
+
 from pydantic import BaseModel, Field
 
 from src.core.enums import FeedbackLabel, PredictionLabel
@@ -25,7 +29,9 @@ class LabelResponse(BaseModel):
 
 
 class UncertainPrediction(BaseModel):
-    """One uncertain prediction awaiting human review"""
+    """
+    One uncertain prediction awaiting human review
+    """
 
     id: int
     filename: str

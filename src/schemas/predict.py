@@ -1,3 +1,7 @@
+"""
+BaseModel for Prediction Response
+"""
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.core.enums import InferenceStatus, PredictionLabel
@@ -8,10 +12,10 @@ class PredictionResponse(BaseModel):
     Data model representing the standard API response for image inference
 
     Attributes:
-        - filename (str): The name of the processed image file
-        - confidence (float): The model's confidence score (0.0 - 1.0)
-        - prediction (PredictionLabel): The final classification ('REAL', 'AI_GENERATED', 'UNCERTAIN')
-        - status (str): The operational status of the request (e.g. 'SUCCESS')
+        filename (str): The name of the processed image file
+        confidence (float): The model's confidence score (0.0 - 1.0)
+        prediction (PredictionLabel): The final classification ('REAL', 'AI_GENERATED', 'UNCERTAIN')
+        status (str): The operational status of the request (e.g. 'SUCCESS')
     """
 
     filename: str

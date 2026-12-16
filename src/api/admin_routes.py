@@ -31,6 +31,9 @@ admin_router = APIRouter(
     summary=" Check model drift and report it for a manual retraining",
 )
 async def check_drift(drift_service: DriftService = Depends(get_drift_service)):
+    """
+    Checks for model drift and reports it for a manual retraining.
+    """
     return await drift_service.check_drift()
 
 
@@ -44,6 +47,9 @@ async def list_uncertain(
     limit: int = 20,
     logs: PredictionLogRepository = Depends(get_prediction_log_repository),
 ):
+    """
+    Lists the uncertain predictions awaiting human review, up to the specified limit.
+    """
     rows = await logs.list_uncertain(limit)
 
     return [
@@ -74,6 +80,9 @@ async def submit_label(
     logs: PredictionLogRepository = Depends(get_prediction_log_repository),
     labels: LabelRepository = Depends(get_label_repository),
 ):
+    """
+    Submits a human-verified label for an uncertain prediction.
+    """
     log_id = payload.prediction_log_id
     already_labelled = HTTPException(
         status_code=409, detail=f"Prediction log {log_id} is already labelled."

@@ -64,7 +64,7 @@ def _with_model_version(result: Any, request: Request) -> Any:
     return result.model_copy(update={"model_version": version})
 
 
-# ── Predict ───────────────────────────────────────────────────────────────────
+# -- Predict --------------------------------------------------------
 async def _log_prediction(**fields: Any) -> None:
     """
     Writes one prediction log row after the response has been sent.
@@ -138,7 +138,7 @@ async def predict_image(
     return _with_model_version(result, request)
 
 
-# ── Predict Batch ─────────────────────────────────────────────────────────────
+# -- Predict Batch --------------------------------------------------------
 @router.post(
     "/predict-batch",
     response_model=BatchPredictionResponse,
@@ -169,6 +169,9 @@ async def predict_batch(
     await charge_demo(request, api_key, "inference", cost=len(files) - 1)
 
     async def process_one(f: UploadFile) -> dict:
+        """
+        Processing one file. Validates, gets predictions and logs the result.
+        """
         try:
             content_bytes, safe_name = await _read_and_validate(request, f)
             result = await service.predict(content_bytes, safe_name)
@@ -214,7 +217,7 @@ async def predict_batch(
     )
 
 
-# ──Explain ───────────────────────────────────────────────────────────────────
+# -- Explain --------------------------------------------------------
 @router.post(
     "/explain",
     response_model=ExplainResponse,
@@ -277,7 +280,7 @@ async def explain_image(
     return _with_model_version(result, request)
 
 
-# ── Shared validation helper ──────────────────────────────────────────────────
+# -- Shared validation helper ------------------------------------------------------
 async def _read_and_validate(
     request: Request,
     file: UploadFile,

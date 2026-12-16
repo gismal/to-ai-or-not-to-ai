@@ -1,3 +1,7 @@
+"""
+Defines the phash generation utility function for images.
+"""
+
 import io
 
 import imagehash

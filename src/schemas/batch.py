@@ -1,10 +1,14 @@
+"""
+BaseModel for Batch Prediction Response
+"""
+
 from pydantic import BaseModel, Field
 
 from src.schemas.predict import PredictionResponse
 
 
 class BatchPredictionResponse(BaseModel):
-    """ "
+    """
     Response for POST /v1/inference/predict-batch
     """
 
